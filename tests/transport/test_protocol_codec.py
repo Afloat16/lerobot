@@ -68,6 +68,19 @@ def test_rgb_channel_order(encoding):
         assert np.max(abs(decoded.astype(int) - rgb.astype(int))) <= 2
 
 
+@pytest.mark.parametrize("value", [True, False])
+def test_numpy_boolean_scalars_use_native_boolean_wire_values(value: bool) -> None:
+    source = message({"done": np.bool_(value), "nested": [np.bool_(not value)]})
+    native = message({"done": value, "nested": [not value]})
+
+    encoded = encode_message(source)
+
+    assert encoded == encode_message(native)
+    decoded = decode_message(encoded)
+    assert decoded.body["done"] is value
+    assert decoded.body["nested"][0] is (not value)
+
+
 @pytest.mark.parametrize(
     "changes",
     [
