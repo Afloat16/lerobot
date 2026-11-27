@@ -275,15 +275,24 @@ class BoundedQueryable(BoundedSubscriber[PendingQuery]):
         """Reclaim expired handles and return the next live query to reply to or drop.
 
         Uses the same timeout semantics as ``BoundedSubscriber.get`` and raises
-        ``queue.Empty`` if no live query arrives within that wait."""
-        # The server worker polls even while idle, reclaiming expired reply handles.
-        for pending in tuple(self._pending):
-            if pending.expired:
-                pending.drop()
+        ``queue.Empty`` if no live query arrives within that wait. While waiting,
+        expired in-flight handles are reclaimed so new queries can be admitted."""
         deadline = None if timeout is None else time.monotonic() + timeout
         while True:
-            remaining = None if deadline is None else max(0.0, deadline - time.monotonic())
-            pending = super().get(remaining)
+            for pending in tuple(self._pending):
+                if pending.expired:
+                    pending.drop()
+            next_expiry = min((pending.deadline for pending in tuple(self._pending)), default=None)
+            wait_deadline = deadline
+            if next_expiry is not None:
+                wait_deadline = next_expiry if deadline is None else min(deadline, next_expiry)
+            remaining = None if wait_deadline is None else max(0.0, wait_deadline - time.monotonic())
+            try:
+                pending = super().get(remaining)
+            except Empty:
+                if deadline is None or time.monotonic() < deadline:
+                    continue
+                raise
             if not pending.expired:
                 return pending
             pending.drop()
