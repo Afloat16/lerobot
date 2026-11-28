@@ -294,13 +294,11 @@ class TDMPCPolicy(PreTrainedPolicy):
         # metrics over 50 episodes of xarm_lift_medium_replay.
         next_action = self.model.pi(z, self.config.min_std)  # (batch, action_dim)
         terminal_values = self.model.Qs(z, next_action)  # (ensemble, batch)
-        # Randomly choose 2 of the Qs for terminal value estimation (as in App C. of the FOWM paper).
+        # Randomly choose 2 distinct Qs for terminal value estimation (as in App C. of the FOWM paper).
         if self.config.q_ensemble_size > 2:
             G += (
                 running_discount
-                * torch.min(terminal_values[torch.randint(0, self.config.q_ensemble_size, size=(2,))], dim=0)[
-                    0
-                ]
+                * torch.min(terminal_values[torch.randperm(self.config.q_ensemble_size)[:2]], dim=0)[0]
             )
         else:
             G += running_discount * torch.min(terminal_values, dim=0)[0]
@@ -674,7 +672,7 @@ class TDMPCTOLD(nn.Module):
             z: (*, latent_dim) tensor for the current state's latent representation.
             a: (*, action_dim) tensor for the action to be applied.
             return_min: Set to true for implementing the detail in App. C of the FOWM paper: randomly select
-                2 of the Qs and return the minimum
+                2 distinct Qs and return the minimum
         Returns:
             (q_ensemble, *) tensor for the value predictions of each learned Q function in the ensemble OR
             (*,) tensor if return_min=True.
@@ -684,7 +682,7 @@ class TDMPCTOLD(nn.Module):
             return torch.stack([q(x).squeeze(-1) for q in self._Qs], dim=0)
         else:
             if len(self._Qs) > 2:  # noqa: SIM108
-                Qs = [self._Qs[i] for i in np.random.choice(len(self._Qs), size=2)]
+                Qs = [self._Qs[i] for i in np.random.choice(len(self._Qs), size=2, replace=False)]
             else:
                 Qs = self._Qs
             return torch.stack([q(x).squeeze(-1) for q in Qs], dim=0).min(dim=0)[0]
