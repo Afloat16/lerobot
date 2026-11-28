@@ -473,7 +473,7 @@ class VQBeTHead(nn.Module):
         )
         n_different_combinations = len(torch.unique(metric[2], dim=0))
         recon_l1_error = metric[0].detach().cpu().item()
-        self.vqvae_model.optimized_steps += 1
+        self.vqvae_model.optimized_steps.add_(1)
         # if we updated RVQ more than `n_vqvae_training_steps` steps, we freeze the RVQ part.
         if self.vqvae_model.optimized_steps >= n_vqvae_training_steps:
             self.vqvae_model.discretized.fill_(True)
@@ -782,7 +782,7 @@ class VqVae(nn.Module):
         self.config = config
         # 'discretized' indicates whether the Residual VQ part is trained or not. (After finishing the training, we set discretized=True)
         self.register_buffer("discretized", torch.tensor(False))
-        self.optimized_steps = 0
+        self.register_buffer("optimized_steps", torch.tensor(0, dtype=torch.long))
         # we use the fixed number of layers for Residual VQ across all environments.
         self.vqvae_num_layers = 2
 
@@ -810,6 +810,23 @@ class VqVae(nn.Module):
                 config.vqvae_enc_hidden_dim,
                 action_feature.shape[0] * self.config.action_chunk_size,
             ],
+        )
+
+    def _load_from_state_dict(
+        self,
+        state_dict: dict[str, Any],
+        prefix: str,
+        local_metadata: dict[str, Any],
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
+        # Older checkpoints have no counter. Keep the initialized value, or a value already
+        # loaded from another shard, without relaxing strict checks for other weights.
+        state_dict.setdefault(prefix + "optimized_steps", self.optimized_steps)
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
         )
 
     def get_embeddings_from_code(self, encoding_indices):
