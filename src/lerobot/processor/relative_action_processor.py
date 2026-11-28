@@ -149,7 +149,7 @@ class RelativeActionsProcessorStep(ProcessorStep):
         # as the policy is still serving the chunk that was generated against it. A fresh
         # chunk re-anchors on the tick the queue runs dry.
         if state is not None and not self._chunk_in_flight():
-            self._last_state = state
+            self._last_state = state.clone()
 
         if not self.enabled:
             return transition
