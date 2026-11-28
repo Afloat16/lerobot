@@ -365,7 +365,9 @@ class Rotation:
         m = np.asarray(m, dtype=np.float64)
         flat = m.reshape(-1, 3, 3)
         out = np.empty((flat.shape[0], 4))
-        for n, c in enumerate(flat):
+        if len(flat) == 1:
+            # Keep the per-frame control path free of batch grouping overhead.
+            c = flat[0]
             dec = [c[0, 0], c[1, 1], c[2, 2], c[0, 0] + c[1, 1] + c[2, 2]]
             choice = int(np.argmax(dec))
             q = np.empty(4)
@@ -382,7 +384,31 @@ class Rotation:
                 q[1] = c[0, 2] - c[2, 0]
                 q[2] = c[1, 0] - c[0, 1]
                 q[3] = 1 + dec[3]
-            out[n] = q
+            out[0] = q
+            return Rotation._unit_quat_xyzw(out).reshape(*m.shape[:-2], 4)
+
+        trace = flat[:, 0, 0] + flat[:, 1, 1] + flat[:, 2, 2]
+        decisions = np.stack((flat[:, 0, 0], flat[:, 1, 1], flat[:, 2, 2], trace), axis=1)
+        choices = np.argmax(decisions, axis=1)
+        # Apply each branch to its complete batch, preserving scipy's arithmetic order.
+        for choice in range(4):
+            selected = choices == choice
+            c = flat[selected]
+            q = np.empty((len(c), 4))
+            if choice != 3:
+                i = choice
+                j = (i + 1) % 3
+                k = (j + 1) % 3
+                q[:, i] = 1 - trace[selected] + 2 * c[:, i, i]
+                q[:, j] = c[:, j, i] + c[:, i, j]
+                q[:, k] = c[:, k, i] + c[:, i, k]
+                q[:, 3] = c[:, k, j] - c[:, j, k]
+            else:
+                q[:, 0] = c[:, 2, 1] - c[:, 1, 2]
+                q[:, 1] = c[:, 0, 2] - c[:, 2, 0]
+                q[:, 2] = c[:, 1, 0] - c[:, 0, 1]
+                q[:, 3] = 1 + trace[selected]
+            out[selected] = q
         return Rotation._unit_quat_xyzw(out).reshape(*m.shape[:-2], 4)
 
     @staticmethod
