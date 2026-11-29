@@ -264,6 +264,26 @@ def test_gaussian_actor_std_clipping_has_finite_gradients(log_std: float):
         torch.testing.assert_close(std_gradient, torch.zeros_like(std_gradient))
 
 
+@pytest.mark.parametrize("std_max", [0.3, 10.0])
+def test_gaussian_actor_std_clipping_preserves_upper_bound(std_max: float):
+    config = create_default_config(state_dim=10, continuous_action_dim=6)
+    config.policy_kwargs.std_max = std_max
+    policy = GaussianActorPolicy(config=config)
+    with torch.no_grad():
+        policy.actor.std_layer.weight.zero_()
+        policy.actor.std_layer.bias.fill_(100)
+    observations = create_observation_batch(batch_size=4, state_dim=10)
+    with seeded_context(123):
+        output = policy(observations)
+
+    policy.actor.fixed_std = torch.full_like(policy.actor.std_layer.bias, std_max)
+    with seeded_context(123):
+        reference = policy(observations)
+
+    torch.testing.assert_close(output["action"], reference["action"], rtol=0, atol=0)
+    torch.testing.assert_close(output["log_prob"], reference["log_prob"], rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("batch_size,state_dim,action_dim", [(2, 6, 6), (1, 10, 10)])
 def test_gaussian_actor_training_through_sac(batch_size: int, state_dim: int, action_dim: int):
     config = create_default_config(state_dim=state_dim, continuous_action_dim=action_dim)
