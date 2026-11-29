@@ -15,6 +15,8 @@
 # limitations under the License.
 """Tests for the RL algorithm abstraction and SACAlgorithm implementation."""
 
+from copy import deepcopy
+
 import pytest
 
 pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
@@ -236,6 +238,33 @@ def test_update_populates_actor_and_temperature_losses():
     assert "loss_actor" in stats.losses
     assert "loss_temperature" in stats.losses
     assert "temperature" in stats.extra
+
+
+def test_actor_update_is_independent_of_leftover_critic_gradients():
+    """Gradients outside the actor optimizer must not scale its clipped update."""
+    algorithm, policy = _make_algorithm()
+    algorithm.config.grad_clip_norm = 10.0
+    # SGD makes the size of the clipped update directly observable in the parameters.
+    algorithm.optimizers["actor"] = torch.optim.SGD(policy.get_optim_params()["actor"], lr=0.01)
+    reference = deepcopy(algorithm)
+    reference.optimizers["critic"].register_step_post_hook(
+        lambda optimizer, args, kwargs: optimizer.zero_grad()
+    )
+    batch = _make_batch()
+
+    set_seed(123)
+    reference_stats = reference.update(iter([batch]))
+    set_seed(123)
+    stats = algorithm.update(iter([batch]))
+
+    # Clearing the critic gradients changes neither the model nor the actor objective.
+    assert stats.losses["loss_actor"] == reference_stats.losses["loss_actor"]
+    assert reference_stats.grad_norms["actor"] > algorithm.config.grad_clip_norm
+    assert stats.grad_norms["actor"] == pytest.approx(reference_stats.grad_norms["actor"])
+    for actual, expected in zip(
+        policy.get_optim_params()["actor"], reference.policy.get_optim_params()["actor"], strict=True
+    ):
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("policy_update_freq", [2, 3])

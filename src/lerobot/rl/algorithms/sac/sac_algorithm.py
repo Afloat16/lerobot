@@ -248,7 +248,8 @@ class SACAlgorithm(RLAlgorithm):
                 self.optimizers["actor"].zero_grad()
                 loss_actor.backward()
                 actor_grad = torch.nn.utils.clip_grad_norm_(
-                    self.policy.actor.parameters(), max_norm=clip
+                    (p for group in self.optimizers["actor"].param_groups for p in group["params"]),
+                    max_norm=clip,
                 ).item()
                 self.optimizers["actor"].step()
 
