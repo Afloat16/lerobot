@@ -241,6 +241,29 @@ def test_gaussian_actor_policy_forward(batch_size: int, state_dim: int, action_d
         assert output["action"].shape == (batch_size, action_dim)
 
 
+@pytest.mark.parametrize("log_std", [-100.0, 0.0, 100.0])
+def test_gaussian_actor_std_clipping_has_finite_gradients(log_std: float):
+    config = create_default_config(state_dim=10, continuous_action_dim=6)
+    policy = GaussianActorPolicy(config=config)
+    with torch.no_grad():
+        policy.actor.std_layer.weight.zero_()
+        policy.actor.std_layer.bias.fill_(log_std)
+
+    output = policy(create_observation_batch(batch_size=4, state_dim=10))
+    assert torch.isfinite(output["action"]).all()
+    assert torch.isfinite(output["log_prob"]).all()
+    output["log_prob"].mean().backward()
+
+    for parameter in policy.parameters():
+        if parameter.grad is not None:
+            assert torch.isfinite(parameter.grad).all()
+    std_gradient = policy.actor.std_layer.bias.grad
+    if log_std == 0:
+        assert std_gradient.abs().sum() > 0
+    else:
+        torch.testing.assert_close(std_gradient, torch.zeros_like(std_gradient))
+
+
 @pytest.mark.parametrize("batch_size,state_dim,action_dim", [(2, 6, 6), (1, 10, 10)])
 def test_gaussian_actor_training_through_sac(batch_size: int, state_dim: int, action_dim: int):
     config = create_default_config(state_dim=state_dim, continuous_action_dim=action_dim)
