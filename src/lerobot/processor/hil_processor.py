@@ -285,6 +285,17 @@ class TimeLimitProcessorStep(TruncatedProcessorStep):
     max_episode_steps: int
     current_step: int = 0
 
+    def __call__(self, transition: EnvTransition) -> EnvTransition:
+        """Process a transition without counting the initial observation as an environment step."""
+        if (
+            transition.get(TransitionKey.OBSERVATION) is not None
+            and transition.get(TransitionKey.ACTION) is None
+            and transition.get(TransitionKey.TRUNCATED) is not None
+        ):
+            self._current_transition = transition.copy()
+            return self._current_transition
+        return super().__call__(transition)
+
     def truncated(self, truncated: bool) -> bool:
         """
         Increments the step counter and sets the truncated flag if the time limit is reached.
