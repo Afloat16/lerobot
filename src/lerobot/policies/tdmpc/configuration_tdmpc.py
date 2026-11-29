@@ -49,6 +49,7 @@ class TDMPCConfig(PreTrainedConfig):
         state_encoder_hidden_dim: Hidden dimension for MLP used for state vector encoding.
         latent_dim: Observation's latent embedding dimension.
         q_ensemble_size: Number of Q function estimators to use in an ensemble for uncertainty estimation.
+            With one estimator, the ensemble uncertainty penalty is zero.
         mlp_dim: Hidden dimension of MLPs used for modelling the dynamics encoder, reward function, policy
             (π), Q ensemble, and V.
         discount: Discount factor (γ) to use for the reinforcement learning formalism.

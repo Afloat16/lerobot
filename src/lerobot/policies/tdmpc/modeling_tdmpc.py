@@ -271,12 +271,16 @@ class TDMPCPolicy(PreTrainedPolicy):
         """
         # Initialize return and running discount factor.
         G, running_discount = 0, 1.0
+        # A single critic has no ensemble disagreement, and its sample standard deviation is undefined.
+        use_uncertainty_regularizer = (
+            self.config.uncertainty_regularizer_coeff > 0 and self.config.q_ensemble_size > 1
+        )
         # Iterate over the actions in the trajectory to simulate the trajectory using the latent dynamics
         # model. Keep track of return.
         for t in range(actions.shape[0]):
             # We will compute the reward in a moment. First compute the uncertainty regularizer from eqn 4
             # of the FOWM paper.
-            if self.config.uncertainty_regularizer_coeff > 0:
+            if use_uncertainty_regularizer:
                 regularization = -(
                     self.config.uncertainty_regularizer_coeff * self.model.Qs(z, actions[t]).std(0)
                 )
@@ -305,7 +309,7 @@ class TDMPCPolicy(PreTrainedPolicy):
         else:
             G += running_discount * torch.min(terminal_values, dim=0)[0]
         # Finally, also regularize the terminal value.
-        if self.config.uncertainty_regularizer_coeff > 0:
+        if use_uncertainty_regularizer:
             G -= running_discount * self.config.uncertainty_regularizer_coeff * terminal_values.std(0)
         return G
 
