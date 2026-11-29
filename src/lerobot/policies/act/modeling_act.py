@@ -410,7 +410,8 @@ class ACT(nn.Module):
                 "actions must be provided when using the variational objective in training mode."
             )
 
-        batch_size = batch[OBS_IMAGES][0].shape[0] if OBS_IMAGES in batch else batch[OBS_ENV_STATE].shape[0]
+        observation = batch[OBS_IMAGES][0] if OBS_IMAGES in batch else batch[OBS_ENV_STATE]
+        batch_size = observation.shape[0]
 
         # Prepare the latent for input to the transformer encoder.
         if self.config.use_vae and ACTION in batch and self.training:
@@ -439,7 +440,7 @@ class ACT(nn.Module):
             cls_joint_is_pad = torch.full(
                 (batch_size, 2 if self.config.robot_state_feature else 1),
                 False,
-                device=batch[OBS_STATE].device,
+                device=observation.device,
             )
             key_padding_mask = torch.cat(
                 [cls_joint_is_pad, batch["action_is_pad"]], axis=1
@@ -465,7 +466,7 @@ class ACT(nn.Module):
             # Match the weights' dtype so a half-precision model (or its ONNX export) runs end to end.
             latent_sample = torch.zeros(
                 [batch_size, self.config.latent_dim], dtype=self.encoder_latent_input_proj.weight.dtype
-            ).to(batch[OBS_STATE].device)
+            ).to(observation.device)
 
         # Prepare transformer encoder inputs.
         encoder_in_tokens = [self.encoder_latent_input_proj(latent_sample)]
