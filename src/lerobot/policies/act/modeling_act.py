@@ -192,27 +192,27 @@ class ACTTemporalEnsembler:
         print(seq)
 
         m = 0.01
-        exp_weights = torch.exp(-m * torch.arange(len(seq)))
-        print(exp_weights)
+        log_weights = -m * torch.arange(len(seq))
 
         # Calculate offline
-        avg = (exp_weights * seq).sum() / exp_weights.sum()
+        avg = (log_weights.softmax(0) * seq).sum()
         print("offline", avg)
 
         # Calculate online
+        new_weights = (log_weights - torch.logcumsumexp(log_weights, dim=0)).exp()
         for i, item in enumerate(seq):
             if i == 0:
                 avg = item
                 continue
-            avg *= exp_weights[:i].sum()
-            avg += item * exp_weights[i]
-            avg /= exp_weights[: i + 1].sum()
+            avg = avg * (1 - new_weights[i]) + item * new_weights[i]
         print("online", avg)
         ```
         """
         self.chunk_size = chunk_size
-        self.ensemble_weights = torch.exp(-temporal_ensemble_coeff * torch.arange(chunk_size))
-        self.ensemble_weights_cumsum = torch.cumsum(self.ensemble_weights, dim=0)
+        log_weights = -temporal_ensemble_coeff * torch.arange(chunk_size)
+        # Normalize each incoming weight before exponentiating. Raw weights and prefix sums can
+        # overflow for negative coefficients even when every predicted action is small and finite.
+        self.new_action_weights = (log_weights - torch.logcumsumexp(log_weights, dim=0)).exp()
         self.reset()
 
     def reset(self):
@@ -226,8 +226,7 @@ class ACTTemporalEnsembler:
         Takes a (batch, chunk_size, action_dim) sequence of actions, update the temporal ensemble for all
         time steps, and pop/return the next batch of actions in the sequence.
         """
-        self.ensemble_weights = self.ensemble_weights.to(device=actions.device)
-        self.ensemble_weights_cumsum = self.ensemble_weights_cumsum.to(device=actions.device)
+        self.new_action_weights = self.new_action_weights.to(device=actions.device)
         if self.ensembled_actions is None:
             # Initializes `self._ensembled_action` to the sequence of actions predicted during the first
             # time step of the episode.
@@ -240,9 +239,9 @@ class ACTTemporalEnsembler:
         else:
             # self.ensembled_actions will have shape (batch_size, chunk_size - 1, action_dim). Compute
             # the online update for those entries.
-            self.ensembled_actions *= self.ensemble_weights_cumsum[self.ensembled_actions_count - 1]
-            self.ensembled_actions += actions[:, :-1] * self.ensemble_weights[self.ensembled_actions_count]
-            self.ensembled_actions /= self.ensemble_weights_cumsum[self.ensembled_actions_count]
+            new_weights = self.new_action_weights[self.ensembled_actions_count]
+            self.ensembled_actions *= 1 - new_weights
+            self.ensembled_actions += actions[:, :-1] * new_weights
             self.ensembled_actions_count = torch.clamp(self.ensembled_actions_count + 1, max=self.chunk_size)
             # The last action, which has no prior online average, needs to get concatenated onto the end.
             self.ensembled_actions = torch.cat([self.ensembled_actions, actions[:, -1:]], dim=1)
