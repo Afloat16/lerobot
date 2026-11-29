@@ -37,6 +37,7 @@ import numpy as np
 import pyarrow as pa
 import torch
 from datasets.features.features import register_feature
+from numpy.typing import NDArray
 from PIL import Image
 
 from lerobot.configs import (
@@ -187,6 +188,7 @@ def decode_video_frames_pyav(
     PyAV doesn't support accurate seek: we seek to the nearest preceding keyframe and decode
     forward until we have covered the requested timestamp range. The number of key frames in a
     video can be adjusted at encoding time to trade off decoding speed against file size.
+    Only the nearest image candidate for each requested timestamp is retained during decoding.
 
     Args:
         video_path: Path to the video file, or a seekable binary file-like object
@@ -212,7 +214,10 @@ def decode_video_frames_pyav(
     first_ts = min(timestamps)
     last_ts = max(timestamps)
 
-    loaded_frames: list[torch.Tensor] = []
+    query_ts_np = np.asarray(timestamps, dtype=np.float64)
+    min_distances = np.full(len(timestamps), np.inf)
+    closest_indices: NDArray[np.int64] = np.zeros(len(timestamps), dtype=np.int64)
+    selected_frames: list[torch.Tensor | None] = [None] * len(timestamps)
     loaded_ts: list[float] = []
 
     # Seek + decode. `container.seek(offset)` with no `stream` argument expects the offset in
@@ -235,18 +240,27 @@ def decode_video_frames_pyav(
             current_ts = float(frame.pts * stream.time_base)
             if log_loaded_timestamps:
                 logger.info(f"frame loaded at timestamp={current_ts:.4f}")
-            if is_depth:
-                arr = frame.to_ndarray(format="gray12le")  # (H, W) uint12
-                loaded_frames.append(torch.from_numpy(arr).unsqueeze(0).contiguous())
-            else:
-                arr = frame.to_ndarray(format="rgb24")  # (H, W, 3)
-                # Convert to CHW uint8 to match torchcodec's output layout.
-                loaded_frames.append(torch.from_numpy(arr).permute(2, 0, 1).contiguous())
+            distances = np.abs(query_ts_np - current_ts)
+            closer = distances < min_distances
+            if closer.any():
+                if is_depth:
+                    arr = frame.to_ndarray(format="gray12le")  # (H, W) uint12
+                    frame_tensor = torch.from_numpy(arr).unsqueeze(0).contiguous()
+                else:
+                    arr = frame.to_ndarray(format="rgb24")  # (H, W, 3)
+                    # Convert to CHW uint8 to match torchcodec's output layout.
+                    frame_tensor = torch.from_numpy(arr).permute(2, 0, 1).contiguous()
+                # Keep only the current nearest candidates, not every image decoded between queries.
+                # Strictly closer preserves the first decoded frame when timestamps are equally close.
+                for index in np.flatnonzero(closer):
+                    selected_frames[index] = frame_tensor
+                min_distances[closer] = distances[closer]
+                closest_indices[closer] = len(loaded_ts)
             loaded_ts.append(current_ts)
             if current_ts >= last_ts:
                 break
 
-    if not loaded_frames:
+    if not loaded_ts:
         raise FrameTimestampError(
             f"No frames could be decoded from {video_path} in the timestamp range [{first_ts}, {last_ts}]."
         )
@@ -255,9 +269,8 @@ def decode_video_frames_pyav(
     query_ts = torch.tensor(timestamps, dtype=torch.float64)
     loaded_ts_t = torch.tensor(loaded_ts, dtype=torch.float64)
 
-    # compute distances between each query timestamp and timestamps of all loaded frames
-    dist = torch.cdist(query_ts[:, None], loaded_ts_t[:, None], p=1)
-    min_, argmin_ = dist.min(1)
+    min_ = torch.from_numpy(min_distances)
+    argmin_ = torch.from_numpy(closest_indices)
 
     is_within_tol = min_ <= tolerance_s
     if not is_within_tol.all():
@@ -273,7 +286,7 @@ def decode_video_frames_pyav(
         )
 
     # get closest frames to the query timestamps
-    closest_frames = torch.stack([loaded_frames[idx] for idx in argmin_])
+    closest_frames = torch.stack(cast(list[torch.Tensor], selected_frames))
     closest_ts = loaded_ts_t[argmin_]
 
     if log_loaded_timestamps:
