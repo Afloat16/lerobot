@@ -1,0 +1,401 @@
+{
+  "source_sha256": "1948eca9baf1c3c1fbe48a665169ee3513165d20aa266341c257c2053311fed1",
+  "cases": [
+    {
+      "name": "subclass_overrides_getitem",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index",
+        "custom_feature"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index",
+        "custom_feature"
+      ],
+      "expected_action": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "actual_action": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    {
+      "name": "custom_hf_batch_transform",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "expected_action": [
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          2.0
+        ],
+        [
+          2.0,
+          1.0
+        ],
+        [
+          2.0,
+          2.0
+        ]
+      ],
+      "actual_action": [
+        [
+          1.0,
+          1.0
+        ],
+        [
+          1.0,
+          2.0
+        ],
+        [
+          2.0,
+          1.0
+        ],
+        [
+          2.0,
+          2.0
+        ]
+      ]
+    },
+    {
+      "name": "custom_hf_plus_image_random_transform",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "expected_action": [
+        [
+          0.45691978931427,
+          0.45691978931427
+        ],
+        [
+          0.2292391061782837,
+          1.2292391061782837
+        ],
+        [
+          1.9039208889007568,
+          0.9039209485054016
+        ],
+        [
+          1.8934190273284912,
+          1.8934190273284912
+        ]
+      ],
+      "actual_action": [
+        [
+          0.45691978931427,
+          0.45691978931427
+        ],
+        [
+          0.2292391061782837,
+          1.2292391061782837
+        ],
+        [
+          1.9039208889007568,
+          0.9039209485054016
+        ],
+        [
+          1.8934190273284912,
+          1.8934190273284912
+        ]
+      ]
+    },
+    {
+      "name": "default_with_duplicates_negatives",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "expected_action": [
+        [
+          0.0,
+          5.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          5.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ],
+      "actual_action": [
+        [
+          0.0,
+          5.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          5.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    {
+      "name": "custom_child_getitem",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "expected_action": [
+        [
+          100.0,
+          100.0
+        ],
+        [
+          100.0,
+          101.0
+        ],
+        [
+          101.0,
+          100.0
+        ],
+        [
+          101.0,
+          101.0
+        ]
+      ],
+      "actual_action": [
+        [
+          100.0,
+          100.0
+        ],
+        [
+          100.0,
+          101.0
+        ],
+        [
+          101.0,
+          100.0
+        ],
+        [
+          101.0,
+          101.0
+        ]
+      ]
+    },
+    {
+      "name": "custom_reader_get_item",
+      "same": true,
+      "detail": "",
+      "expected_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "actual_keys": [
+        "action",
+        "image",
+        "timestamp",
+        "frame_index",
+        "episode_index",
+        "index",
+        "task_index",
+        "task",
+        "dataset_index"
+      ],
+      "expected_action": [
+        [
+          200.0,
+          200.0
+        ],
+        [
+          200.0,
+          201.0
+        ],
+        [
+          201.0,
+          200.0
+        ],
+        [
+          201.0,
+          201.0
+        ]
+      ],
+      "actual_action": [
+        [
+          200.0,
+          200.0
+        ],
+        [
+          200.0,
+          201.0
+        ],
+        [
+          201.0,
+          200.0
+        ],
+        [
+          201.0,
+          201.0
+        ]
+      ]
+    }
+  ]
+}
