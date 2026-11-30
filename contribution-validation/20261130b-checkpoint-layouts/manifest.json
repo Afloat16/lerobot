@@ -1,0 +1,46 @@
+{
+  "verify_checkpoint_layouts_act.py": {
+    "bytes": 6640,
+    "sha256": "6e4652b8d0356465fae455cec12351c0584af1f064ecfefb554798d1e9215d74"
+  },
+  "lerobot-checkpoint-layouts-act-baseline.json": {
+    "bytes": 1451,
+    "sha256": "44ce6df5820fb9d1ba5c70f741f1921b754bb39aa8f36e4fd984792d09bd7f57"
+  },
+  "lerobot-checkpoint-layouts-act-baseline.log": {
+    "bytes": 1451,
+    "sha256": "44ce6df5820fb9d1ba5c70f741f1921b754bb39aa8f36e4fd984792d09bd7f57"
+  },
+  "lerobot-checkpoint-layouts-act-fixed.json": {
+    "bytes": 1993,
+    "sha256": "a0ec1d5970b88a9e682dcdb4431af60effa6d64080c0d7a36fe5da4f430d0dc5"
+  },
+  "lerobot-checkpoint-layouts-act-fixed.log": {
+    "bytes": 1993,
+    "sha256": "a0ec1d5970b88a9e682dcdb4431af60effa6d64080c0d7a36fe5da4f430d0dc5"
+  },
+  "lerobot-checkpoint-layouts-baseline.log": {
+    "bytes": 44543,
+    "sha256": "34bd5b433d87aaa560e07f5c3ae823e181650dd63b3d8e67e771fb9e1957f963"
+  },
+  "lerobot-checkpoint-layouts-tests-final.log": {
+    "bytes": 446,
+    "sha256": "5509b1ec88572082a2226b438f88bac5944f03190dd462d07f7dc64d9e85d0d2"
+  },
+  "lerobot-checkpoint-layouts-precommit-all.log": {
+    "bytes": 1520,
+    "sha256": "58c4b8218fd1d75e609f17d792cc3fcb085e693246b3d3048c8214db880f36d8"
+  },
+  "lerobot-ema-fork-audit.json": {
+    "bytes": 17931,
+    "sha256": "07bd2f61326228e7cbc8d3a1175413648104a5b7835d1d7f45c276be6a657fe7"
+  },
+  "lerobot-optimizer-layout-fork-audit.json": {
+    "bytes": 33298,
+    "sha256": "db3c6c2fceceeef184f214d4509fe02dad3da7bb3262e743cfc32648d01fbb20"
+  },
+  "lerobot-checkpoint-layout-pr-audit.json": {
+    "bytes": 68717,
+    "sha256": "983352da5bbbe47c05ccaf8715871655f27cc4a41554fa36b68b78377f02563c"
+  }
+}

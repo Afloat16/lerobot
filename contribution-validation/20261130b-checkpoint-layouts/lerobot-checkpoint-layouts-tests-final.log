@@ -1,0 +1,7 @@
+
+Testing with DEVICE='cpu'
+.................................................s..                     [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/common/test_checkpoint_legacy_contracts.py:38: accelerate is required (install lerobot[training])
+SKIPPED [1] tests/common/test_checkpoint_save_resume.py:256: accelerate is required (install lerobot[training])
+51 passed, 2 skipped in 2.23s

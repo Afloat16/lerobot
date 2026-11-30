@@ -1,0 +1,62 @@
+{
+  "torch": "2.15.0+cpu",
+  "source_root": "/workspace/scratch/bca8d20cf45d/lerobot-checkpoint-layouts",
+  "model": "native ACT/resnet18, generated observations; no pretrained weights",
+  "layout": "channels_last",
+  "steps_before_checkpoint": 2,
+  "losses": [
+    0.6790040135383606,
+    0.6519153714179993
+  ],
+  "parameter_count": 11206178,
+  "noncontiguous_parameters": 17,
+  "noncontiguous_ema": 17,
+  "source_sha256": {
+    "src/lerobot/optim/ema.py": "37e8318cac1f88ebdcc9f72f33ed3dc8700fc3f4dd03aba00115a1b29606c3b7",
+    "src/lerobot/optim/optimizers.py": "0d9b6f2a0f283925b8b62d1b06e519625d3cdc340e398209d280f7b5b00d0d69"
+  },
+  "checkpoint": "success",
+  "files": [
+    "pretrained_model/config.json",
+    "pretrained_model/model.safetensors",
+    "pretrained_model/train_config.json",
+    "pretrained_model_ema/config.json",
+    "pretrained_model_ema/model.safetensors",
+    "pretrained_model_ema/train_config.json",
+    "training_state/ema_state.safetensors",
+    "training_state/optimizer_param_groups.json",
+    "training_state/optimizer_state.safetensors",
+    "training_state/rng_state.safetensors",
+    "training_state/training_step.json"
+  ],
+  "metadata": {
+    "step": 2,
+    "dp_world_size": 1,
+    "batch_size": 2,
+    "grad_accum_steps": 1,
+    "mixed_precision": "no",
+    "parallelism": {
+      "dp_replicate": 1,
+      "dp_shard": 1,
+      "ring_degree": 1,
+      "ulysses_degree": 1
+    }
+  },
+  "saved_live_weights_exact": true,
+  "saved_average_weights_exact": true,
+  "restored_ema_updates": 2,
+  "restored_ema_exact": true,
+  "live_weights_unchanged_by_save": true,
+  "live_ema_unchanged_by_save": true,
+  "live_parameter_layouts_unchanged": true,
+  "live_ema_layouts_unchanged": true,
+  "next_loss": {
+    "uninterrupted": 0.6385583877563477,
+    "resumed": 0.6385583877563477
+  },
+  "next_parameter_max_abs": 0.0,
+  "next_ema_max_abs": 0.0,
+  "next_model_state_bitwise_equal": true,
+  "next_ema_bitwise_equal": true,
+  "next_optimizer_bitwise_equal": true
+}

@@ -1,0 +1,26 @@
+{
+  "torch": "2.15.0+cpu",
+  "source_root": "/workspace/scratch/bca8d20cf45d/lerobot-projection-base",
+  "model": "native ACT/resnet18, generated observations; no pretrained weights",
+  "layout": "channels_last",
+  "steps_before_checkpoint": 2,
+  "losses": [
+    0.6790040135383606,
+    0.6519153714179993
+  ],
+  "parameter_count": 11206178,
+  "noncontiguous_parameters": 17,
+  "noncontiguous_ema": 17,
+  "source_sha256": {
+    "src/lerobot/optim/ema.py": "f7cd2ca7a3b7bce1fa9432efd9f59731fa556f9f3888aeb56d5d673fe6670948",
+    "src/lerobot/optim/optimizers.py": "d6c3e60d183594c99b203f5286e73628d344a22197dd5f4b3c4edf7af8e9c32a"
+  },
+  "checkpoint_error": {
+    "type": "ValueError",
+    "message": "You are trying to save a non contiguous tensor: `state/42/exp_avg` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving."
+  },
+  "direct_ema_error": {
+    "type": "ValueError",
+    "message": "You are trying to save a non contiguous tensor: `model.backbone.conv1.weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving."
+  }
+}

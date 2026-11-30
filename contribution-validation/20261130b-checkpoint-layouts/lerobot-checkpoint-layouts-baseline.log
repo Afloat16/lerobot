@@ -1,0 +1,720 @@
+
+Testing with DEVICE='cpu'
+.FFF.FFF.FFF.FFFF                                                        [100%]
+=================================== FAILURES ===================================
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-transpose] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest1')
+layout = 'transpose', optimizer_name = 'adamw'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/step': tensor(1.), 'state/0/exp_avg': tensor([[0.0000, 0.0120, 0.0240, 0.0360],
+        [0.0020, 0.0140, 0.0...,
+        [6.4000e-06, 4.0000e-05, 1.0240e-04, 1.9360e-04],
+        [1.0000e-05, 4.8400e-05, 1.1560e-04, 2.1160e-04]])}
+keep_alive_buffer = [(array([  0,   0, 128,  63], dtype=uint8), tensor(1.))]
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/exp_avg` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-channels_last] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest2')
+layout = 'channels_last', optimizer_name = 'adamw'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/step': tensor(1.), 'state/0/exp_avg': tensor([[[[0.0000, 0.0020, 0.0040, 0.0060],
+          [0.0080, 0.0100,...      [1.6384e-03, 1.6900e-03, 1.7424e-03, 1.7956e-03],
+          [1.8496e-03, 1.9044e-03, 1.9600e-03, 2.0164e-03]]]])}
+keep_alive_buffer = [(array([  0,   0, 128,  63], dtype=uint8), tensor(1.))]
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/exp_avg` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-channels_last_3d] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest3')
+layout = 'channels_last_3d', optimizer_name = 'adamw'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/step': tensor(1.), 'state/0/exp_avg': tensor([[[[[0.0000, 0.0020, 0.0040, 0.0060],
+           [0.0080, 0.010...    [7.3984e-03, 7.5076e-03, 7.6176e-03, 7.7284e-03],
+           [7.8400e-03, 7.9524e-03, 8.0656e-03, 8.1796e-03]]]]])}
+keep_alive_buffer = [(array([  0,   0, 128,  63], dtype=uint8), tensor(1.))]
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/exp_avg` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-transpose] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest5')
+layout = 'transpose', optimizer_name = 'sgd'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/momentum_buffer': tensor([[0.0000, 0.1200, 0.2400, 0.3600],
+        [0.0200, 0.1400, 0.2600, 0.3800],
+      ...[0.0600, 0.1800, 0.3000, 0.4200],
+        [0.0800, 0.2000, 0.3200, 0.4400],
+        [0.1000, 0.2200, 0.3400, 0.4600]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/momentum_buffer` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-channels_last] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest6')
+layout = 'channels_last', optimizer_name = 'sgd'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/momentum_buffer': tensor([[[[0.0000, 0.0200, 0.0400, 0.0600],
+          [0.0800, 0.1000, 0.1200, 0.1400],
+  ...0, 1.2200, 1.2400, 1.2600],
+          [1.2800, 1.3000, 1.3200, 1.3400],
+          [1.3600, 1.3800, 1.4000, 1.4200]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/momentum_buffer` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-channels_last_3d] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_optimizer_checkpoint_rest7')
+layout = 'channels_last_3d', optimizer_name = 'sgd'
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("optimizer_name", ["adamw", "sgd"])
+    def test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout(
+        tmp_path, layout, optimizer_name
+    ):
+        model = make_model(layout)
+        optimizer = make_optimizer(model, optimizer_name)
+        step(model, optimizer)
+        tensors = {key: value for key, value in optimizer.state[model.weight].items() if isinstance(value, torch.Tensor)}
+        originals = {key: (value.clone(), value.stride(), value.data_ptr()) for key, value in tensors.items()}
+    
+>       save_optimizer_state(optimizer, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:64: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:348: in save_optimizer_state
+    _save_single_optimizer_state(optimizer, save_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/momentum_buffer': tensor([[[[[0.0000, 0.0200, 0.0400, 0.0600],
+           [0.0800, 0.1000, 0.1200, 0.1400],
+...2.6600, 2.6800, 2.7000],
+           [2.7200, 2.7400, 2.7600, 2.7800],
+           [2.8000, 2.8200, 2.8400, 2.8600]]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/momentum_buffer` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-transpose] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_1')
+layout = 'transpose', dtype = torch.float32
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[0.0125, 0.0725, 0.1325, 0.1925],
+        [0.0225, 0.0825, 0.1425, 0.2025],
+        [0.0325, 0.0925...[0.0425, 0.1025, 0.1625, 0.2225],
+        [0.0525, 0.1125, 0.1725, 0.2325],
+        [0.0625, 0.1225, 0.1825, 0.2425]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-channels_last] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_2')
+layout = 'channels_last', dtype = torch.float32
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[[[0.0125, 0.0225, 0.0325, 0.0425],
+          [0.0525, 0.0625, 0.0725, 0.0825],
+          [0.0925, ...5, 0.6225, 0.6325, 0.6425],
+          [0.6525, 0.6625, 0.6725, 0.6825],
+          [0.6925, 0.7025, 0.7125, 0.7225]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-channels_last_3d] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_3')
+layout = 'channels_last_3d', dtype = torch.float32
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[[[[0.0125, 0.0225, 0.0325, 0.0425],
+           [0.0525, 0.0625, 0.0725, 0.0825],
+           [0.092...1.3425, 1.3525, 1.3625],
+           [1.3725, 1.3825, 1.3925, 1.4025],
+           [1.4125, 1.4225, 1.4325, 1.4425]]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-transpose] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_5')
+layout = 'transpose', dtype = torch.bfloat16
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[0.0125, 0.0726, 0.1326, 0.1922],
+        [0.0225, 0.0824, 0.1423, 0.2030],
+        [0.0325, 0.0926...[0.0426, 0.1023, 0.1629, 0.2226],
+        [0.0525, 0.1125, 0.1727, 0.2321],
+        [0.0625, 0.1223, 0.1824, 0.2430]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-channels_last] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_6')
+layout = 'channels_last', dtype = torch.bfloat16
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[[[0.0125, 0.0225, 0.0325, 0.0426],
+          [0.0525, 0.0625, 0.0726, 0.0824],
+          [0.0926, ...1, 0.6219, 0.6336, 0.6414],
+          [0.6531, 0.6609, 0.6727, 0.6844],
+          [0.6922, 0.7039, 0.7117, 0.7234]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+_ test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-channels_last_3d] _
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_ema_checkpoint_preserves_7')
+layout = 'channels_last_3d', dtype = torch.bfloat16
+
+    @pytest.mark.parametrize("layout", ["contiguous", "transpose", "channels_last", "channels_last_3d"])
+    @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
+    def test_ema_checkpoint_preserves_values_updates_and_live_layout(tmp_path, layout, dtype):
+        model = make_model(layout, dtype)
+        ema = EMA(model, ConstantEMAConfig(decay=0.9))
+        ema.step(model)
+        with torch.no_grad():
+            model.weight.add_(0.125)
+        ema.step(model)
+        average = ema.averages["weight"]
+        original = average.clone()
+        stride, pointer = average.stride(), average.data_ptr()
+    
+>       save_ema_state(ema, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:95: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/ema.py:209: in save_ema_state
+    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'weight': tensor([[[[[0.0125, 0.0225, 0.0325, 0.0426],
+           [0.0525, 0.0625, 0.0726, 0.0824],
+           [0.092...1.3406, 1.3563, 1.3641],
+           [1.3719, 1.3797, 1.3953, 1.4031],
+           [1.4109, 1.4188, 1.4344, 1.4422]]]]])}
+keep_alive_buffer = []
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `weight` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+____________ test_named_optimizer_checkpoint_handles_mixed_layouts _____________
+
+tmp_path = PosixPath('/workspace/scratch/bca8d20cf45d/lerobot-tmp/pytest-of-agent/pytest-11/test_named_optimizer_checkpoin0')
+
+    def test_named_optimizer_checkpoint_handles_mixed_layouts(tmp_path):
+        models = {name: make_model(layout) for name, layout in [("vision", "channels_last"), ("head", "transpose")]}
+        optimizers = {name: make_optimizer(model, "adamw") for name, model in models.items()}
+        for name, model in models.items():
+            step(model, optimizers[name])
+>       save_optimizer_state(optimizers, tmp_path)
+
+tests/optim/test_checkpoint_layouts.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/lerobot/optim/optimizers.py:345: in save_optimizer_state
+    _save_single_optimizer_state(opt, optimizer_dir)
+src/lerobot/optim/optimizers.py:356: in _save_single_optimizer_state
+    save_file(flat_state, save_dir / OPTIMIZER_STATE)
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:324: in save_file
+    _flatten_as_ptr(tensors, keep_references_alive), filename, metadata=metadata
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tensors = {'state/0/step': tensor(1.), 'state/0/exp_avg': tensor([[[[0.0000, 0.0020, 0.0040, 0.0060],
+          [0.0080, 0.0100,...      [1.6384e-03, 1.6900e-03, 1.7424e-03, 1.7956e-03],
+          [1.8496e-03, 1.9044e-03, 1.9600e-03, 2.0164e-03]]]])}
+keep_alive_buffer = [(array([  0,   0, 128,  63], dtype=uint8), tensor(1.))]
+
+    def _flatten_as_ptr(
+        tensors: Dict[str, torch.Tensor], keep_alive_buffer: List
+    ) -> Dict[str, Dict[str, Any]]:
+        _evaluate_tensors_for_save(tensors)
+        flattened = {}
+        for k, v in tensors.items():
+            # XXX: doing this check later on instead of in _evaluate_tensors_for_save
+            # since on old versions of torch, SparseTensorImpl do not implement is_contiguous
+            # and we do the sparsity check in _evaluate_tensors_for_save.
+            if not v.is_contiguous():
+>               raise ValueError(
+                    f"You are trying to save a non contiguous tensor: `{k}` which is not allowed. It either means you"
+                    " are trying to save tensors which are reference of each other in which case it's recommended to save"
+                    " only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to"
+                    " pack it before saving."
+                )
+E               ValueError: You are trying to save a non contiguous tensor: `state/0/exp_avg` which is not allowed. It either means you are trying to save tensors which are reference of each other in which case it's recommended to save only the full tensors, and reslice at load time, or simply call `.contiguous()` on your tensor to pack it before saving.
+
+../lerobot-py/lib/python3.12/site-packages/safetensors/torch.py:576: ValueError
+=========================== short test summary info ============================
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-transpose]
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-channels_last]
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[adamw-channels_last_3d]
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-transpose]
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-channels_last]
+FAILED tests/optim/test_checkpoint_layouts.py::test_optimizer_checkpoint_restores_the_next_update_without_changing_live_layout[sgd-channels_last_3d]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-transpose]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-channels_last]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype0-channels_last_3d]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-transpose]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-channels_last]
+FAILED tests/optim/test_checkpoint_layouts.py::test_ema_checkpoint_preserves_values_updates_and_live_layout[dtype1-channels_last_3d]
+FAILED tests/optim/test_checkpoint_layouts.py::test_named_optimizer_checkpoint_handles_mixed_layouts
+13 failed, 4 passed in 0.30s
