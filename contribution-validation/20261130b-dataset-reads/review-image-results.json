@@ -1,0 +1,610 @@
+[
+  {
+    "case": "rgb_window",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "low_dimensional_window",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "action_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "action_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        3,
+        2
+      ],
+      "rgb": [
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "action_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "uint16_depth_mm_to_m",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "depth",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "depth_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "depth",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "depth_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "depth": [
+        3,
+        1,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ],
+      "depth_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "float32_depth_m_to_mm",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "depth",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "depth_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "depth",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "depth_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "depth": [
+        3,
+        1,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ],
+      "depth_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "mixed_real_video",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "video_is_pad",
+      "video",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "video_is_pad",
+      "video",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ],
+      "video_is_pad": [
+        3
+      ],
+      "video": [
+        3,
+        3,
+        12,
+        16
+      ]
+    }
+  },
+  {
+    "case": "mixed_real_video_uint8",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "video_is_pad",
+      "video",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "video_is_pad",
+      "video",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ],
+      "video_is_pad": [
+        3
+      ],
+      "video": [
+        3,
+        3,
+        12,
+        16
+      ]
+    }
+  },
+  {
+    "case": "custom_cross_column_transform",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "metadata_omits_hf_image",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "metadata_image_is_tabular",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        2
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "reordered_formatted_columns",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "action",
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "action": [
+        2
+      ],
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  },
+  {
+    "case": "restricted_formatted_columns",
+    "errors": {
+      "baseline": {
+        "type": "KeyError",
+        "message": "'rgb'"
+      },
+      "changed": {
+        "type": "KeyError",
+        "message": "'rgb'"
+      }
+    }
+  },
+  {
+    "case": "restricted_nonwindow_column",
+    "values_equal": true,
+    "key_order_equal": true,
+    "old_keys": [
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "new_keys": [
+      "rgb",
+      "front",
+      "episode_index",
+      "index",
+      "timestamp",
+      "task_index",
+      "rgb_is_pad",
+      "task"
+    ],
+    "shapes": {
+      "rgb": [
+        3,
+        3,
+        12,
+        16
+      ],
+      "front": [
+        3,
+        12,
+        16
+      ],
+      "episode_index": [],
+      "index": [],
+      "timestamp": [],
+      "task_index": [],
+      "rgb_is_pad": [
+        3
+      ]
+    }
+  }
+]

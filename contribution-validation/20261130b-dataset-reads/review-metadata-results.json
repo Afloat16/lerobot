@@ -1,0 +1,24 @@
+{
+  "checked_at": "2026-11-30T03:07:13.030552+00:00",
+  "baseline_sha": "712d75a8ae62b1ddb9219992ad10c118241eb13a",
+  "source_sha256": "329c10734f06395c796eae4bf371521bce867dcb1587885f18426ca4e6594e97",
+  "runner_sha256": "cdb0d30ebfddc655621e0d1b374ed3095739058f42b05db01567d695b2e63355",
+  "exact_output_cases": 11,
+  "unchanged_invalid_format_cases": [
+    {
+      "case": "restricted_formatted_columns",
+      "errors": {
+        "baseline": {
+          "type": "KeyError",
+          "message": "'rgb'"
+        },
+        "changed": {
+          "type": "KeyError",
+          "message": "'rgb'"
+        }
+      }
+    }
+  ],
+  "unexpected_failures": [],
+  "scope": "11 valid controlled HF/PIL/real-H264 CPU cases: exact tensor values, shapes, dtype, scalars and dict key order. One deliberately invalid format has the same KeyError in both versions. No live robot, training, GPU or model evaluation."
+}

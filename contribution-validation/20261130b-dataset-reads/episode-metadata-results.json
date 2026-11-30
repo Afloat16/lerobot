@@ -1,0 +1,106 @@
+[
+  {
+    "mode": "base",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.17232336999999998,
+        "wall_seconds": 0.17287131400007638,
+        "cache_bytes": 13139488,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "after",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.02285844800000003,
+        "wall_seconds": 0.02290649199994732,
+        "cache_bytes": 541776,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "after",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.019543499000000075,
+        "wall_seconds": 0.019598492000113765,
+        "cache_bytes": 541776,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "base",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.11466797300000042,
+        "wall_seconds": 0.1147439689998464,
+        "cache_bytes": 13139488,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "base",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.09485937300000025,
+        "wall_seconds": 0.09577956600014659,
+        "cache_bytes": 13139488,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "after",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.022877274000000725,
+        "wall_seconds": 0.022934465000162163,
+        "cache_bytes": 541776,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "after",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.01864078499999966,
+        "wall_seconds": 0.018745779999790102,
+        "cache_bytes": 541776,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  },
+  {
+    "mode": "base",
+    "episodes": 4000,
+    "parquet_bytes": 19167325,
+    "runs": [
+      {
+        "cpu_seconds": 0.15472238699999963,
+        "wall_seconds": 0.15577134599971032,
+        "cache_bytes": 13139488,
+        "output_sha256": "f7e96ad79c9768799a25edba784eeadd7b3c1e4d330d4e7f0605022f44b832aa"
+      }
+    ]
+  }
+]
