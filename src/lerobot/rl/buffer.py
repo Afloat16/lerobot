@@ -762,7 +762,8 @@ def concatenate_batch_transitions(
 
     This function merges the right BatchTransition into the left one by concatenating
     all corresponding tensors along dimension 0. The operation modifies the left_batch_transitions
-    in place and also returns it.
+    in place and also returns it. Complementary fields missing from either source are
+    zero-filled for that source, keeping per-transition penalties and flags aligned.
 
     Args:
         left_batch_transitions (BatchTransition): The first batch to concatenate and the one
@@ -775,6 +776,9 @@ def concatenate_batch_transitions(
     Warning:
         This function modifies the left_batch_transitions object in place.
     """
+    left_size = left_batch_transitions["reward"].shape[0]
+    right_size = right_batch_transition["reward"].shape[0]
+
     # Concatenate state fields
     left_batch_transitions["state"] = {
         key: torch.cat(
@@ -810,21 +814,19 @@ def concatenate_batch_transitions(
         dim=0,
     )
 
-    # Handle complementary_info
-    left_info = left_batch_transitions.get("complementary_info")
-    right_info = right_batch_transition.get("complementary_info")
-
-    # Only process if right_info exists
-    if right_info is not None:
-        # Initialize left complementary_info if needed
-        if left_info is None:
-            left_batch_transitions["complementary_info"] = right_info
-        else:
-            # Concatenate each field
-            for key in right_info:
-                if key in left_info:
-                    left_info[key] = torch.cat([left_info[key], right_info[key]], dim=0)
-                else:
-                    left_info[key] = right_info[key]
+    # Optional per-transition fields must have the same rows as the merged rewards.
+    left_info = left_batch_transitions.get("complementary_info") or {}
+    right_info = right_batch_transition.get("complementary_info") or {}
+    if left_info or right_info:
+        merged_info = {}
+        for key in left_info | right_info:
+            left_value = left_info.get(key)
+            right_value = right_info.get(key)
+            if left_value is None:
+                left_value = right_value.new_zeros((left_size, *right_value.shape[1:]))
+            if right_value is None:
+                right_value = left_value.new_zeros((right_size, *left_value.shape[1:]))
+            merged_info[key] = torch.cat([left_value, right_value], dim=0)
+        left_batch_transitions["complementary_info"] = merged_info
 
     return left_batch_transitions

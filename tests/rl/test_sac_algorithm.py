@@ -27,6 +27,8 @@ from lerobot.policies.gaussian_actor.modeling_gaussian_actor import GaussianActo
 from lerobot.rl.algorithms.configs import RLAlgorithmConfig, TrainingStats  # noqa: E402
 from lerobot.rl.algorithms.factory import make_algorithm  # noqa: E402
 from lerobot.rl.algorithms.sac import SACAlgorithm, SACAlgorithmConfig  # noqa: E402
+from lerobot.rl.buffer import ReplayBuffer  # noqa: E402
+from lerobot.rl.data_sources import OnlineOfflineMixer  # noqa: E402
 from lerobot.utils.constants import ACTION, OBS_IMAGE, OBS_STATE  # noqa: E402
 from lerobot.utils.random_utils import set_seed  # noqa: E402
 
@@ -299,6 +301,33 @@ def test_update_utd_ratio_pulls_utd_batches():
 
     algorithm.update(counting_iterator())
     assert call_count == utd_ratio
+
+
+def test_update_with_optional_online_penalties() -> None:
+    """Online penalty fields remain aligned when the offline dataset has no such field."""
+    algorithm, _ = _make_algorithm(state_dim=4, action_dim=1, num_discrete_actions=3, utd_ratio=2)
+    buffers = []
+    for is_online in (True, False):
+        buffer = ReplayBuffer(capacity=8, device="cpu", storage_device="cpu", use_drq=False)
+        for _ in range(8):
+            buffer.add(
+                state={OBS_STATE: torch.zeros(1, 4)},
+                action=torch.zeros(1, 2),  # One continuous action and the discrete gripper action.
+                reward=1.0,
+                next_state={OBS_STATE: torch.ones(1, 4)},
+                done=False,
+                truncated=False,
+                complementary_info={"discrete_penalty": torch.tensor([-2.0])} if is_online else None,
+            )
+        buffers.append(buffer)
+    iterator = OnlineOfflineMixer(*buffers, online_ratio=0.5).get_iterator(6, async_prefetch=False)
+    try:
+        stats = algorithm.update(iterator)
+    finally:
+        iterator.close()
+    assert algorithm.optimization_step == 1
+    assert "loss_discrete_critic" in stats.losses
+    assert all(torch.isfinite(torch.tensor(loss)) for loss in stats.losses.values())
 
 
 def test_update_utd_ratio_3_critic_warmup_changes_weights():

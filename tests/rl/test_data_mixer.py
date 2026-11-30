@@ -89,3 +89,66 @@ def test_online_offline_mixer_iterator():
     batch2 = next(it)
     assert batch1["state"][OBS_STATE].shape[0] == 4
     assert batch2["state"][OBS_STATE].shape[0] == 4
+
+
+def _make_buffer_with_info(info: dict[str, torch.Tensor] | None) -> ReplayBuffer:
+    buffer = ReplayBuffer(capacity=8, device="cpu", storage_device="cpu", use_drq=False)
+    for _ in range(8):
+        buffer.add(
+            state={OBS_STATE: torch.zeros(1, 4)},
+            action=torch.zeros(1, 2),
+            reward=1.0,
+            next_state={OBS_STATE: torch.ones(1, 4)},
+            done=False,
+            truncated=False,
+            complementary_info=info,
+        )
+    return buffer
+
+
+@pytest.mark.parametrize("online_has_penalty", [False, True])
+@pytest.mark.parametrize("batch_size", [2, 6])
+@pytest.mark.parametrize("use_iterator", [False, True])
+def test_mixer_aligns_optional_penalties(
+    online_has_penalty: bool, batch_size: int, use_iterator: bool
+) -> None:
+    """Missing source penalties must be zero, not missing rows or broadcast penalties."""
+    penalty = {"discrete_penalty": torch.tensor([-2.0])}
+    online = _make_buffer_with_info(penalty if online_has_penalty else None)
+    offline = _make_buffer_with_info(None if online_has_penalty else penalty)
+    mixer = OnlineOfflineMixer(online, offline, online_ratio=0.5)
+    if use_iterator:
+        iterator = mixer.get_iterator(batch_size, async_prefetch=False)
+        try:
+            batch = next(iterator)
+        finally:
+            iterator.close()
+    else:
+        batch = mixer.sample(batch_size)
+
+    half = batch_size // 2
+    expected = torch.zeros(batch_size)
+    expected[:half] = -2.0 if online_has_penalty else 0.0
+    expected[half:] = 0.0 if online_has_penalty else -2.0
+    torch.testing.assert_close(batch["complementary_info"]["discrete_penalty"], expected)
+    # This is the reward shaping used by the SAC discrete critic.
+    torch.testing.assert_close(
+        batch["reward"] + batch["complementary_info"]["discrete_penalty"], 1 + expected
+    )
+
+
+def test_mixer_aligns_disjoint_and_shared_complementary_fields() -> None:
+    online = _make_buffer_with_info(
+        {"online_only": torch.tensor([[1.0, 2.0]]), "shared": torch.tensor([3.0])}
+    )
+    offline = _make_buffer_with_info({"offline_only": torch.tensor([4.0]), "shared": torch.tensor([5.0])})
+    batch = OnlineOfflineMixer(online, offline, online_ratio=0.25).sample(8)
+    info = batch["complementary_info"]
+    torch.testing.assert_close(info["online_only"], torch.tensor([[1.0, 2.0]] * 2 + [[0.0, 0.0]] * 6))
+    torch.testing.assert_close(info["offline_only"], torch.tensor([0.0] * 2 + [4.0] * 6))
+    torch.testing.assert_close(info["shared"], torch.tensor([3.0] * 2 + [5.0] * 6))
+
+
+def test_mixer_without_complementary_fields() -> None:
+    mixer = OnlineOfflineMixer(_make_buffer_with_info(None), _make_buffer_with_info(None), online_ratio=0.5)
+    assert mixer.sample(6)["complementary_info"] is None
