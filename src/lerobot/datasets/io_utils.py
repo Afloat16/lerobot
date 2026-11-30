@@ -61,6 +61,14 @@ def get_hf_dataset_size_in_mb(hf_ds: Dataset) -> int:
     return hf_ds.data.nbytes // (1024**2)
 
 
+def _get_parquet_paths(pq_dir: Path) -> list[str]:
+    """Return nested parquet files in chunk/file order, rejecting an empty directory."""
+    paths = sorted(pq_dir.glob("*/*.parquet"))
+    if not paths:
+        raise FileNotFoundError(f"Provided directory does not contain any parquet file: {pq_dir}")
+    return [str(path) for path in paths]
+
+
 def load_nested_dataset(
     pq_dir: Path, features: datasets.Features | None = None, episodes: list[int] | None = None
 ) -> Dataset:
@@ -73,14 +81,12 @@ def load_nested_dataset(
         features: Optional features schema to ensure consistent loading of complex types like images
         episodes: Optional list of episode indices to filter. Uses PyArrow predicate pushdown for efficiency.
     """
-    paths = sorted(pq_dir.glob("*/*.parquet"))
-    if len(paths) == 0:
-        raise FileNotFoundError(f"Provided directory does not contain any parquet file: {pq_dir}")
+    paths = _get_parquet_paths(pq_dir)
 
     with SuppressProgressBars():
         # We use .from_parquet() memory-mapped loading for efficiency
         filters = pa_ds.field("episode_index").isin(episodes) if episodes is not None else None
-        return Dataset.from_parquet([str(path) for path in paths], filters=filters, features=features)
+        return Dataset.from_parquet(paths, filters=filters, features=features)
 
 
 def get_parquet_num_frames(parquet_path: str | Path) -> int:
@@ -211,12 +217,13 @@ def write_episodes(episodes: Dataset, local_dir: Path) -> None:
 
 
 def load_episodes(local_dir: Path) -> datasets.Dataset:
-    episodes = load_nested_dataset(local_dir / EPISODES_DIR)
-    # Select episode features/columns containing references to episode data and videos
-    # (e.g. tasks, dataset_from_index, dataset_to_index, data/chunk_index, data/file_index, etc.)
-    # This is to speedup access to these data, instead of having to load episode stats.
-    episodes = episodes.select_columns([key for key in episodes.features if not key.startswith("stats/")])
-    return episodes
+    """Load episode references without decoding or caching unused per-episode statistics."""
+    paths = _get_parquet_paths(local_dir / EPISODES_DIR)
+    # Inspect only the schema: selecting after from_parquet() would already have
+    # decompressed every statistics column and written it to the Arrow cache.
+    columns = [name for name in pq.read_schema(paths[0]).names if not name.startswith("stats/")]
+    with SuppressProgressBars():
+        return Dataset.from_parquet(paths, columns=columns)
 
 
 def load_image_as_numpy(
