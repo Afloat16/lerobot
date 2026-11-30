@@ -206,7 +206,11 @@ class EMA:
 
 def save_ema_state(ema: EMA, save_dir: Path) -> None:
     """Write the averages and the update count (non-sharded runs; sharded runs use the DCP channel)."""
-    save_file(ema.averages, save_dir / EMA_STATE, metadata={"num_updates": str(ema.num_updates)})
+    save_file(
+        {name: average.contiguous() for name, average in ema.averages.items()},
+        save_dir / EMA_STATE,
+        metadata={"num_updates": str(ema.num_updates)},
+    )
 
 
 def load_ema_state(ema: EMA, save_dir: Path) -> None:
