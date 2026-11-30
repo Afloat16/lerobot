@@ -15,6 +15,7 @@
 # limitations under the License.
 import logging
 from collections.abc import Callable
+from itertools import groupby
 from pathlib import Path
 
 import datasets
@@ -24,7 +25,9 @@ import torch.utils
 from lerobot.utils.constants import HF_LEROBOT_HOME
 
 from .compute_stats import aggregate_stats
+from .dataset_reader import DatasetReader
 from .feature_utils import get_hf_features_from_features
+from .io_utils import hf_transform_to_torch
 from .lerobot_dataset import LeRobotDataset
 from .video_utils import VideoFrame
 
@@ -196,7 +199,8 @@ class MultiLeRobotDataset(torch.utils.data.Dataset):
     def __len__(self):
         return self.num_frames
 
-    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+    def _resolve_index(self, idx: int) -> tuple[int, int]:
+        """Resolve a concatenated index to a child dataset and its local index."""
         if idx >= len(self):
             raise IndexError(f"Index {idx} out of bounds.")
         # Determine which dataset to get an item from based on the index.
@@ -210,13 +214,48 @@ class MultiLeRobotDataset(torch.utils.data.Dataset):
             break
         else:
             raise AssertionError("We expect the loop to break out as long as the index is within bounds.")
-        item = self._datasets[dataset_idx][idx - start_idx]
+        return dataset_idx, idx - start_idx
+
+    def _prepare_item(self, item: dict, dataset_idx: int) -> dict:
+        """Attach the dataset index and remove features absent from other children."""
         item["dataset_index"] = torch.tensor(dataset_idx)
         for data_key in self.disabled_features:
             if data_key in item:
                 del item[data_key]
 
         return item
+
+    def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
+        dataset_idx, local_idx = self._resolve_index(idx)
+        return self._prepare_item(self._datasets[dataset_idx][local_idx], dataset_idx)
+
+    def __getitems__(self, indices: list[int]) -> list[dict]:
+        """Forward consecutive runs to each child's batched reader, in input order.
+
+        Keeping runs in order also keeps random image transforms in the same
+        order as individual reads, even when indices alternate between datasets.
+        Custom readers, HF transforms, and subclass overrides retain scalar reads.
+        """
+        if type(self).__getitem__ is not MultiLeRobotDataset.__getitem__:
+            return [self[idx] for idx in indices]
+        items: list[dict] = []
+        resolved = (self._resolve_index(idx) for idx in indices)
+        for dataset_idx, run in groupby(resolved, key=lambda pair: pair[0]):
+            local_indices = [local_idx for _, local_idx in run]
+            child = self._datasets[dataset_idx]
+            reader = child.reader
+            if (
+                len(local_indices) > 1
+                and type(child) is LeRobotDataset
+                and type(reader) is DatasetReader
+                and reader.hf_dataset is not None
+                and reader.hf_dataset.format["format_kwargs"].get("transform") is hf_transform_to_torch
+            ):
+                batch = child.__getitems__(local_indices)
+            else:
+                batch = [child[local_idx] for local_idx in local_indices]
+            items.extend(self._prepare_item(item, dataset_idx) for item in batch)
+        return items
 
     def __repr__(self):
         return (
