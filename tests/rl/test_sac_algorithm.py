@@ -15,6 +15,8 @@
 # limitations under the License.
 """Tests for the RL algorithm abstraction and SACAlgorithm implementation."""
 
+from copy import deepcopy
+
 import pytest
 
 pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
@@ -27,6 +29,7 @@ from lerobot.policies.gaussian_actor.modeling_gaussian_actor import GaussianActo
 from lerobot.rl.algorithms.configs import RLAlgorithmConfig, TrainingStats  # noqa: E402
 from lerobot.rl.algorithms.factory import make_algorithm  # noqa: E402
 from lerobot.rl.algorithms.sac import SACAlgorithm, SACAlgorithmConfig  # noqa: E402
+from lerobot.rl.algorithms.sac.sac_algorithm import CriticEnsemble, CriticHead  # noqa: E402
 from lerobot.utils.constants import ACTION, OBS_IMAGE, OBS_STATE  # noqa: E402
 from lerobot.utils.random_utils import set_seed  # noqa: E402
 
@@ -76,6 +79,8 @@ def _make_algorithm(
     policy_update_freq: int = 1,
     num_discrete_actions: int | None = None,
     with_images: bool = False,
+    num_critics: int = 2,
+    num_subsample_critics: int | None = None,
 ) -> tuple[SACAlgorithm, GaussianActorPolicy]:
     sac_cfg = _make_sac_config(
         state_dim=state_dim,
@@ -88,9 +93,138 @@ def _make_algorithm(
     algo_config = SACAlgorithmConfig.from_policy_config(sac_cfg)
     algo_config.utd_ratio = utd_ratio
     algo_config.policy_update_freq = policy_update_freq
+    algo_config.num_critics = num_critics
+    algo_config.num_subsample_critics = num_subsample_critics
     algorithm = SACAlgorithm(policy=policy, config=algo_config)
     algorithm.make_optimizers_and_scheduler()
     return algorithm, policy
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+@pytest.mark.parametrize("num_subsample_critics", [None, 1, 2, 6])
+def test_target_subsampling_skips_unused_heads(with_images: bool, num_subsample_critics: int | None) -> None:
+    algorithm, _ = _make_algorithm(with_images=with_images, num_critics=4)
+    batch = _make_batch(with_images=with_images)
+    target = algorithm.critic_target
+
+    with torch.no_grad():
+        torch.manual_seed(71)
+        expected = target(batch["state"], batch[ACTION])
+        if num_subsample_critics is not None:
+            expected = expected[torch.randperm(4)[:num_subsample_critics]]
+        expected_rng = torch.get_rng_state()
+
+        calls = []
+        handles = [head.register_forward_hook(lambda *args: calls.append(1)) for head in target.critics]
+        try:
+            torch.manual_seed(71)
+            actual = target(batch["state"], batch[ACTION], num_subsample_critics=num_subsample_critics)
+        finally:
+            for handle in handles:
+                handle.remove()
+
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert torch.equal(torch.get_rng_state(), expected_rng)
+    assert len(calls) == (4 if num_subsample_critics is None else min(4, num_subsample_critics))
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+def test_subsampled_critic_loss_and_gradients_match_full_target_forward(with_images: bool) -> None:
+    algorithm, _ = _make_algorithm(with_images=with_images, num_critics=6, num_subsample_critics=2)
+    reference = deepcopy(algorithm)
+    reference.config.num_subsample_critics = None
+    # Reproduce the original order: run every target head, then select two outputs.
+    handle = reference.critic_target.register_forward_hook(
+        lambda module, args, output: output[torch.randperm(6)[:2]]
+    )
+    batch = _make_batch(with_images=with_images)
+    try:
+        torch.manual_seed(83)
+        expected = reference._compute_loss_critic(batch)
+        expected.backward()
+        expected_rng = torch.get_rng_state()
+    finally:
+        handle.remove()
+
+    torch.manual_seed(83)
+    actual = algorithm._compute_loss_critic(batch)
+    actual.backward()
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert torch.equal(torch.get_rng_state(), expected_rng)
+    for parameter, reference_parameter in zip(
+        algorithm.critic_ensemble.parameters(), reference.critic_ensemble.parameters(), strict=True
+    ):
+        assert (parameter.grad is None) == (reference_parameter.grad is None)
+        if parameter.grad is not None:
+            torch.testing.assert_close(parameter.grad, reference_parameter.grad, rtol=0, atol=0)
+    assert all(
+        parameter.grad is not None
+        for head in algorithm.critic_ensemble.critics
+        for parameter in head.parameters()
+    )
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+def test_target_subsampling_compiles_without_head_specialization(with_images: bool) -> None:
+    algorithm, _ = _make_algorithm(with_images=with_images, num_critics=4)
+    batch = _make_batch(with_images=with_images)
+    target = algorithm.critic_target
+    compiled = torch.compile(target, backend="eager", fullgraph=True)
+    with torch.no_grad():
+        torch.manual_seed(97)
+        expected = target(batch["state"], batch[ACTION])[torch.randperm(4)[:2]]
+        expected_rng = torch.get_rng_state()
+        torch.manual_seed(97)
+        actual = compiled(batch["state"], batch[ACTION], num_subsample_critics=2)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert torch.equal(torch.get_rng_state(), expected_rng)
+
+
+@pytest.mark.parametrize("stochastic_layer", ["dropout", "rrelu"])
+@pytest.mark.parametrize("training", [False, True])
+@pytest.mark.parametrize("compiled", [False, True])
+def test_target_subsampling_preserves_head_randomness(
+    stochastic_layer: str, training: bool, compiled: bool
+) -> None:
+    algorithm, _ = _make_algorithm()
+    target = CriticEnsemble(
+        encoder=algorithm.policy.encoder_critic,
+        ensemble=[
+            CriticHead(
+                input_dim=algorithm.policy.encoder_critic.output_dim + 6,
+                hidden_dims=[32, 32],
+                activate_final=True,
+                dropout_rate=0.2 if stochastic_layer == "dropout" else None,
+                final_activation="RReLU" if stochastic_layer == "rrelu" else None,
+            )
+            for _ in range(4)
+        ],
+    ).train(training)
+    batch = _make_batch()
+    run = torch.compile(target, backend="eager", fullgraph=True) if compiled else target
+
+    with torch.no_grad():
+        torch.manual_seed(109)
+        expected = target(batch["state"], batch[ACTION])[torch.randperm(4)[:2]]
+        expected_rng = torch.get_rng_state()
+
+        calls = []
+        handles = (
+            []
+            if compiled
+            else [head.register_forward_hook(lambda *args: calls.append(1)) for head in target.critics]
+        )
+        try:
+            torch.manual_seed(109)
+            actual = run(batch["state"], batch[ACTION], num_subsample_critics=2)
+        finally:
+            for handle in handles:
+                handle.remove()
+
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert torch.equal(torch.get_rng_state(), expected_rng)
+    if not compiled:
+        assert len(calls) == (4 if training else 2)
 
 
 def _make_batch(

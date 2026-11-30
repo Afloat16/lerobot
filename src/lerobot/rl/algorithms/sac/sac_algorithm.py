@@ -143,6 +143,7 @@ class SACAlgorithm(RLAlgorithm):
         actions: Tensor,
         use_target: bool = False,
         observation_features: Tensor | None = None,
+        num_subsample_critics: int | None = None,
     ) -> Tensor:
         """Forward pass through a critic network ensemble
 
@@ -150,13 +151,14 @@ class SACAlgorithm(RLAlgorithm):
             observations: Dictionary of observations
             actions: Action tensor
             use_target: If True, use target critics, otherwise use ensemble critics
+            num_subsample_critics: Optional number of randomly selected critic heads to evaluate.
 
         Returns:
-            Tensor of Q-values from all critics
+            Tensor of Q-values from all critics, or the requested random subset.
         """
 
         critics = self.critic_target if use_target else self.critic_ensemble
-        q_values = critics(observations, actions, observation_features)
+        q_values = critics(observations, actions, observation_features, num_subsample_critics)
         return q_values
 
     def _discrete_critic_forward(
@@ -290,14 +292,8 @@ class SACAlgorithm(RLAlgorithm):
                 actions=next_action_preds,
                 use_target=True,
                 observation_features=next_observation_features,
+                num_subsample_critics=self.config.num_subsample_critics,
             )
-
-            # subsample critics to prevent overfitting if use high UTD (update to date)
-            # TODO: Get indices before forward pass to avoid unnecessary computation
-            if self.config.num_subsample_critics is not None:
-                indices = torch.randperm(self.config.num_critics)
-                indices = indices[: self.config.num_subsample_critics]
-                q_targets = q_targets[indices]
 
             # critics subsample size
             min_q, _ = q_targets.min(dim=0)  # Get values from min operation
@@ -635,6 +631,9 @@ class CriticEnsemble(nn.Module):
         init_final (float | None): optional initializer scale for final layers.
 
     Forward returns a tensor of shape (num_critics, batch_size) containing Q-values.
+    With ``num_subsample_critics``, only that many randomly selected heads are returned.
+    Eager execution skips the other heads when they have no active stochastic layers.
+    Compiled execution retains a fixed module graph.
     """
 
     def __init__(
@@ -653,6 +652,7 @@ class CriticEnsemble(nn.Module):
         observations: dict[str, torch.Tensor],
         actions: torch.Tensor,
         observation_features: torch.Tensor | None = None,
+        num_subsample_critics: int | None = None,
     ) -> torch.Tensor:
         device = get_device_from_parameters(self)
         # Move each tensor in observations to device
@@ -662,11 +662,31 @@ class CriticEnsemble(nn.Module):
 
         inputs = torch.cat([obs_enc, actions], dim=-1)
 
+        indices = None
+        critics = self.critics
+        skip_unselected = (
+            num_subsample_critics is not None
+            and not torch.compiler.is_compiling()
+            and not any(
+                module.training
+                and (isinstance(module, nn.Dropout) and module.p > 0 or isinstance(module, nn.RReLU))
+                for module in self.critics.modules()
+            )
+        )
+        if skip_unselected:
+            # Draw after the encoder, preserving the RNG order of its dropout layers.
+            indices = torch.randperm(len(self.critics))[:num_subsample_critics]
+            critics = [self.critics[i] for i in indices.tolist()]
+
         # Loop through critics and collect outputs
         q_values = []
-        for critic in self.critics:
+        for critic in critics:
             q_values.append(critic(inputs))
 
         # Stack outputs to match expected shape [num_critics, batch_size]
         q_values = torch.stack([q.squeeze(-1) for q in q_values], dim=0)
+        if num_subsample_critics is not None and not skip_unselected:
+            # Preserve head RNG consumption and keep a fixed graph when compiled.
+            indices = torch.randperm(len(self.critics))[:num_subsample_critics]
+            q_values = q_values[indices]
         return q_values
