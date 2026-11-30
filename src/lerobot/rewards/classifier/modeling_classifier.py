@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import logging
+from typing import Any
 
 import torch
 from torch import Tensor, nn
@@ -66,12 +67,13 @@ class SpatialLearnedEmbeddings(nn.Module):
 
         nn.init.kaiming_normal_(self.kernel, mode="fan_in", nonlinearity="linear")
 
-    def forward(self, features):
+    def forward(self, features: Any) -> Tensor:
         """
         Forward pass for spatial embedding
 
         Args:
-            features: Input tensor of shape [B, H, W, C] or [H, W, C] if no batch
+            features: Encoder output with ``last_hidden_state`` of shape [B, C, H, W]
+                or [C, H, W] if no batch.
         Returns:
             Output tensor of shape [B, C*F] or [C*F] if no batch
         """
@@ -82,14 +84,21 @@ class SpatialLearnedEmbeddings(nn.Module):
         if features.dim() == 3:
             features = features.unsqueeze(0)  # Add batch dim
 
-        features_expanded = features.unsqueeze(-1)  # [B, H, W, C, 1]
-        kernel_expanded = self.kernel.unsqueeze(0)  # [1, H, W, C, F]
-
-        # Element-wise multiplication and spatial reduction
-        output = (features_expanded * kernel_expanded).sum(dim=(2, 3))  # Sum H,W
+        if features.shape[0] == 1 or torch.compiler.is_compiling():
+            # Avoid batched-matmul setup for one observation; compilers can fuse this reduction.
+            output = (features.unsqueeze(-1) * self.kernel).sum(dim=(2, 3))
+        else:
+            # Contract spatial dimensions without materializing a (B, C, H, W, F) product.
+            # Keep the pointwise path's promoted dtype even inside an autocast region.
+            dtype = torch.promote_types(features.dtype, self.kernel.dtype)
+            with torch.autocast(features.device.type, enabled=False):
+                output = torch.bmm(
+                    features.to(dtype).flatten(2).transpose(0, 1),
+                    self.kernel.to(dtype).flatten(1, 2),
+                ).transpose(0, 1)
 
         # Reshape to combine channel and feature dimensions
-        output = output.view(output.size(0), -1)  # [B, C*F]
+        output = output.reshape(output.size(0), -1)  # [B, C*F]
 
         # Remove batch dim
         if len(original_shape) == 3:

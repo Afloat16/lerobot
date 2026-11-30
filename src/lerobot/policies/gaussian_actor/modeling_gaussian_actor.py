@@ -609,7 +609,7 @@ class SpatialLearnedEmbeddings(nn.Module):
 
         nn.init.kaiming_normal_(self.kernel, mode="fan_in", nonlinearity="linear")
 
-    def forward(self, features):
+    def forward(self, features: Tensor) -> Tensor:
         """
         Forward pass for spatial embedding
 
@@ -620,14 +620,21 @@ class SpatialLearnedEmbeddings(nn.Module):
             Output tensor of shape [B, C*F] where F is the number of features
         """
 
-        features_expanded = features.unsqueeze(-1)  # [B, C, H, W, 1]
-        kernel_expanded = self.kernel.unsqueeze(0)  # [1, C, H, W, F]
-
-        # Element-wise multiplication and spatial reduction
-        output = (features_expanded * kernel_expanded).sum(dim=(2, 3))  # Sum over H,W dimensions
+        if features.shape[0] == 1 or torch.compiler.is_compiling():
+            # Avoid batched-matmul setup for one observation; compilers can fuse this reduction.
+            output = (features.unsqueeze(-1) * self.kernel).sum(dim=(2, 3))
+        else:
+            # Contract spatial dimensions without materializing a (B, C, H, W, F) product.
+            # Keep the pointwise path's promoted dtype even inside an autocast region.
+            dtype = torch.promote_types(features.dtype, self.kernel.dtype)
+            with torch.autocast(features.device.type, enabled=False):
+                output = torch.bmm(
+                    features.to(dtype).flatten(2).transpose(0, 1),
+                    self.kernel.to(dtype).flatten(1, 2),
+                ).transpose(0, 1)
 
         # Reshape to combine channel and feature dimensions
-        output = output.view(output.size(0), -1)  # [B, C*F]
+        output = output.reshape(output.size(0), -1)  # [B, C*F]
 
         return output
 
