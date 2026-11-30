@@ -499,8 +499,25 @@ class DatasetReader(BaseDatasetReader):
 
         n = len(indices)
 
-        # Batched tabular gather: one Arrow read for all base rows.
-        base = hf_dataset[indices]
+        # Windowed images are gathered below; decoding their current frames here
+        # would produce tensors that are immediately discarded. Custom transforms
+        # retain the full base batch because they may depend on other columns.
+        base_dataset = hf_dataset
+        dataset_format = hf_dataset.format
+        if (
+            self.delta_indices
+            and dataset_format["format_kwargs"].get("transform") is hf_transform_to_torch
+            and dataset_format["columns"] == hf_dataset.column_names
+        ):
+            windowed_images = set(self._meta.image_keys).intersection(self.delta_indices)
+            if windowed_images:
+                base_dataset = hf_dataset.select_columns(
+                    [key for key in hf_dataset.column_names if key not in windowed_images]
+                )
+        base = base_dataset[indices]
+        if base_dataset is not hf_dataset:
+            # Keep the original key positions until the windows replace these values.
+            base = {key: base[key] if key in base else [None] * n for key in hf_dataset.column_names}
         items: list[dict] = [{key: base[key][i] for key in base} for i in range(n)]
         ep_idxs = [int(items[i]["episode_index"]) for i in range(n)]
         abs_idxs = [int(items[i]["index"]) for i in range(n)]
