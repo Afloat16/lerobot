@@ -782,7 +782,7 @@ class VqVae(nn.Module):
         self.config = config
         # 'discretized' indicates whether the Residual VQ part is trained or not. (After finishing the training, we set discretized=True)
         self.register_buffer("discretized", torch.tensor(False))
-        self.optimized_steps = 0
+        self.register_buffer("optimized_steps", torch.tensor(0, dtype=torch.long))
         # we use the fixed number of layers for Residual VQ across all environments.
         self.vqvae_num_layers = 2
 
@@ -811,6 +811,26 @@ class VqVae(nn.Module):
                 action_feature.shape[0] * self.config.action_chunk_size,
             ],
         )
+
+    def _load_from_state_dict(
+        self,
+        state_dict: dict[str, Tensor],
+        prefix: str,
+        local_metadata: dict[str, Any],
+        strict: bool,
+        missing_keys: list[str],
+        unexpected_keys: list[str],
+        error_msgs: list[str],
+    ) -> None:
+        """Keep checkpoints from before the pretraining counter was persisted loadable."""
+        super()._load_from_state_dict(
+            state_dict, prefix, local_metadata, strict, missing_keys, unexpected_keys, error_msgs
+        )
+        counter_key = prefix + "optimized_steps"
+        if counter_key in missing_keys:
+            # Older checkpoints have no counter. Leave the initialized value (or a value
+            # already loaded from another shard) intact without relaxing other key checks.
+            missing_keys.remove(counter_key)
 
     def get_embeddings_from_code(self, encoding_indices):
         # This function gets code indices as inputs, and outputs embedding vectors corresponding to the code indices.
