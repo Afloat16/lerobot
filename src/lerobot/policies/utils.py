@@ -69,7 +69,7 @@ def get_dtype_from_parameters(module: nn.Module) -> torch.dtype:
 
 def get_output_shape(module: nn.Module, input_shape: tuple) -> tuple:
     """
-    Calculates the output shape of a PyTorch module given an input shape.
+    Calculates the output shape in evaluation mode without changing the module's training modes.
 
     Args:
         module (nn.Module): a PyTorch module
@@ -79,8 +79,15 @@ def get_output_shape(module: nn.Module, input_shape: tuple) -> tuple:
         tuple: The output shape of the module.
     """
     dummy_input = torch.zeros(size=input_shape)
-    with torch.inference_mode():
-        output = module(dummy_input)
+    training_modes = [(child, child.training) for child in module.modules()]
+    try:
+        module.eval()
+        with torch.inference_mode():
+            output = module(dummy_input)
+    finally:
+        # Restore each mode separately, including any children already kept in eval mode.
+        for child, training in training_modes:
+            child.training = training
     return tuple(output.shape)
 
 
