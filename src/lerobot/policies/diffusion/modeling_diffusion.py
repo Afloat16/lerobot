@@ -733,7 +733,12 @@ class DiffusionConditionalUnet1d(nn.Module):
             )
 
         self.final_conv = nn.Sequential(
-            DiffusionConv1dBlock(config.down_dims[0], config.down_dims[0], kernel_size=config.kernel_size),
+            DiffusionConv1dBlock(
+                config.down_dims[0],
+                config.down_dims[0],
+                kernel_size=config.kernel_size,
+                n_groups=config.n_groups,
+            ),
             nn.Conv1d(config.down_dims[0], action_dim, 1),
         )
 

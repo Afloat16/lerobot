@@ -792,6 +792,62 @@ def test_act_temporal_ensembler():
         torch.testing.assert_close(online_avg, offline_avg, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.parametrize("width,n_groups", [(12, 4), (16, 4), (16, 8)])
+def test_diffusion_configured_group_norm(width: int, n_groups: int, tmp_path: Path) -> None:
+    pytest.importorskip("diffusers", reason="diffusers is required (install lerobot[diffusion])")
+    config = make_policy_config(
+        "diffusion",
+        device="cpu",
+        input_features={
+            OBS_STATE: PolicyFeature(type=FeatureType.STATE, shape=(4,)),
+            OBS_ENV_STATE: PolicyFeature(type=FeatureType.ENV, shape=(3,)),
+        },
+        output_features={ACTION: PolicyFeature(type=FeatureType.ACTION, shape=(2,))},
+        down_dims=(width, 2 * width, 4 * width),
+        n_groups=n_groups,
+        horizon=8,
+        n_action_steps=4,
+        diffusion_step_embed_dim=8,
+        noise_scheduler_type="DDIM",
+        num_train_timesteps=4,
+        num_inference_steps=2,
+        pretrained_backbone_weights=None,
+    )
+    policy = get_policy_class("diffusion")(config)
+    group_norms = [
+        module for module in policy.diffusion.unet.modules() if isinstance(module, torch.nn.GroupNorm)
+    ]
+    assert group_norms
+    assert all(module.num_groups == n_groups for module in group_norms)
+
+    batch = {
+        OBS_STATE: torch.randn(2, config.n_obs_steps, 4),
+        OBS_ENV_STATE: torch.randn(2, config.n_obs_steps, 3),
+        ACTION: torch.randn(2, config.horizon, 2),
+        "action_is_pad": torch.zeros(2, config.horizon, dtype=torch.bool),
+    }
+    policy.train()
+    optimizer = config.get_optimizer_preset().build(policy.get_optim_params())
+    loss, _ = policy(batch)
+    assert torch.isfinite(loss)
+    loss.backward()
+    output_norm = policy.diffusion.unet.final_conv[0].block[1]
+    assert output_norm.weight.grad is not None
+    assert torch.isfinite(output_norm.weight.grad).all()
+    original_weight = output_norm.weight.detach().clone()
+    optimizer.step()
+    assert not torch.equal(output_norm.weight, original_weight)
+
+    policy.eval()
+    noise = torch.randn(2, config.horizon, 2)
+    actions = policy.predict_action_chunk(batch, noise=noise)
+    assert actions.shape == (2, config.n_action_steps, 2)
+    assert torch.isfinite(actions).all()
+    policy.save_pretrained(tmp_path)
+    reloaded = get_policy_class("diffusion").from_pretrained(tmp_path)
+    torch.testing.assert_close(reloaded.predict_action_chunk(batch, noise=noise), actions)
+
+
 def test_vqbet_discretize_keeps_buffers_on_device():
     """Regression test: VQBeTHead.discretize() must not move registered buffers off the model device.
 
