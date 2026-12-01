@@ -439,7 +439,7 @@ class ACT(nn.Module):
             cls_joint_is_pad = torch.full(
                 (batch_size, 2 if self.config.robot_state_feature else 1),
                 False,
-                device=batch[OBS_STATE].device,
+                device=vae_encoder_input.device,
             )
             key_padding_mask = torch.cat(
                 [cls_joint_is_pad, batch["action_is_pad"]], axis=1
@@ -461,11 +461,10 @@ class ACT(nn.Module):
         else:
             # When not using the VAE encoder, we set the latent to be all zeros.
             mu = log_sigma_x2 = None
-            # TODO(rcadene, alexander-soare): remove call to `.to` to speedup forward ; precompute and use buffer
-            # Match the weights' dtype so a half-precision model (or its ONNX export) runs end to end.
-            latent_sample = torch.zeros(
-                [batch_size, self.config.latent_dim], dtype=self.encoder_latent_input_proj.weight.dtype
-            ).to(batch[OBS_STATE].device)
+            # Match the weights' device and dtype without requiring the optional robot state.
+            latent_sample = self.encoder_latent_input_proj.weight.new_zeros(
+                (batch_size, self.config.latent_dim)
+            )
 
         # Prepare transformer encoder inputs.
         encoder_in_tokens = [self.encoder_latent_input_proj(latent_sample)]
