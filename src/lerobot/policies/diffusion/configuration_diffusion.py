@@ -204,8 +204,8 @@ class DiffusionConfig(PreTrainedConfig):
             raise ValueError(f"`crop_shape` must have positive dimensions. Got {self.crop_shape}.")
 
         # Check that the horizon size and U-Net downsampling is compatible.
-        # U-Net downsamples by 2 with each stage.
-        downsampling_factor = 2 ** len(self.down_dims)
+        # U-Net downsamples by 2 at every stage except the last one.
+        downsampling_factor = 2 ** (len(self.down_dims) - 1)
         if self.horizon % downsampling_factor != 0:
             raise ValueError(
                 "The horizon should be an integer multiple of the downsampling factor (which is determined "
