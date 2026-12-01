@@ -206,7 +206,8 @@ class TDMPCPolicy(PreTrainedPolicy):
         mean = torch.zeros(self.config.horizon, batch_size, action_dim, device=device)
         # Maybe warm start CEM with the mean from the previous step.
         if self._prev_mean is not None:
-            mean[:-1] = self._prev_mean[1:]
+            # select_action executes this many planned actions before requesting another plan.
+            mean[: -self.config.n_action_steps] = self._prev_mean[self.config.n_action_steps :]
         std = self.config.max_std * torch.ones_like(mean)
 
         for _ in range(self.config.cem_iterations):
