@@ -62,8 +62,9 @@ class ACTConfig(PreTrainedConfig):
         dim_model: The transformer blocks' main hidden dimension.
         n_heads: The number of heads to use in the transformer blocks' multi-head attention.
         dim_feedforward: The dimension to expand the transformer's hidden dimension to in the feed-forward
-            layers.
-        feedforward_activation: The activation to use in the transformer block's feed-forward layers.
+            layers after activation. GLU uses twice this width before activation to provide values and gates.
+        feedforward_activation: The activation to use in the transformer block's feed-forward layers:
+            "relu", "gelu", or "glu".
         n_encoder_layers: The number of transformer layers to use for the transformer encoder.
         n_decoder_layers: The number of transformer layers to use for the transformer decoder.
         use_vae: Whether to use a variational objective during training. This introduces another transformer

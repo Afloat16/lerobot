@@ -546,8 +546,9 @@ class ACTEncoderLayer(nn.Module):
         super().__init__()
         self.self_attn = nn.MultiheadAttention(config.dim_model, config.n_heads, dropout=config.dropout)
 
-        # Feed forward layers.
-        self.linear1 = nn.Linear(config.dim_model, config.dim_feedforward)
+        # GLU splits its input into values and gates, halving the last dimension.
+        activation_dim = config.dim_feedforward * (2 if config.feedforward_activation == "glu" else 1)
+        self.linear1 = nn.Linear(config.dim_model, activation_dim)
         self.dropout = nn.Dropout(config.dropout)
         self.linear2 = nn.Linear(config.dim_feedforward, config.dim_model)
 
@@ -609,8 +610,9 @@ class ACTDecoderLayer(nn.Module):
         self.self_attn = nn.MultiheadAttention(config.dim_model, config.n_heads, dropout=config.dropout)
         self.multihead_attn = nn.MultiheadAttention(config.dim_model, config.n_heads, dropout=config.dropout)
 
-        # Feed forward layers.
-        self.linear1 = nn.Linear(config.dim_model, config.dim_feedforward)
+        # GLU splits its input into values and gates, halving the last dimension.
+        activation_dim = config.dim_feedforward * (2 if config.feedforward_activation == "glu" else 1)
+        self.linear1 = nn.Linear(config.dim_model, activation_dim)
         self.dropout = nn.Dropout(config.dropout)
         self.linear2 = nn.Linear(config.dim_feedforward, config.dim_model)
 
