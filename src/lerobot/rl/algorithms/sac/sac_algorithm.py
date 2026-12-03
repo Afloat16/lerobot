@@ -247,9 +247,9 @@ class SACAlgorithm(RLAlgorithm):
                 loss_actor = self._compute_loss_actor(fb)
                 self.optimizers["actor"].zero_grad()
                 loss_actor.backward()
-                actor_grad = torch.nn.utils.clip_grad_norm_(
-                    self.policy.actor.parameters(), max_norm=clip
-                ).item()
+                # Shared encoder parameters are updated by the critic optimizer.
+                actor_params = [p for group in self.optimizers["actor"].param_groups for p in group["params"]]
+                actor_grad = torch.nn.utils.clip_grad_norm_(actor_params, max_norm=clip).item()
                 self.optimizers["actor"].step()
 
                 loss_temp = self._compute_loss_temperature(fb)

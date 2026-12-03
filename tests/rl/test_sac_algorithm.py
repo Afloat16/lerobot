@@ -238,6 +238,40 @@ def test_update_populates_actor_and_temperature_losses():
     assert "temperature" in stats.extra
 
 
+@pytest.mark.parametrize("shared_encoder", [True, False])
+def test_update_clips_actor_gradients_independently_of_critic(shared_encoder):
+    config = _make_sac_config()
+    config.shared_encoder = shared_encoder
+    policy = GaussianActorPolicy(config)
+    algorithm = SACAlgorithm(policy, SACAlgorithmConfig.from_policy_config(config))
+    algorithm.config.grad_clip_norm = 0.01
+    algorithm.make_optimizers_and_scheduler()
+    actor_params = [p for group in algorithm.optimizers["actor"].param_groups for p in group["params"]]
+    raw_grads = {}
+
+    def capture_gradient(param):
+        def capture(grad):
+            raw_grads[param] = grad.detach().clone()
+
+        return capture
+
+    handles = [p.register_hook(capture_gradient(p)) for p in actor_params]
+    try:
+        stats = algorithm.update(_batch_iterator())
+    finally:
+        for handle in handles:
+            handle.remove()
+
+    # Only the actor optimizer's parameters should determine its clipping scale.
+    # The shared encoder still has gradients from the preceding critic update.
+    total_norm = torch.linalg.vector_norm(torch.stack([raw_grads[p].norm() for p in actor_params]))
+    assert total_norm > algorithm.config.grad_clip_norm
+    scale = algorithm.config.grad_clip_norm / (total_norm + 1e-6)
+    for param in actor_params:
+        torch.testing.assert_close(param.grad, raw_grads[param] * scale, rtol=1e-5, atol=1e-8)
+    assert stats.grad_norms["actor"] == pytest.approx(total_norm.item())
+
+
 @pytest.mark.parametrize("policy_update_freq", [2, 3])
 def test_update_skips_actor_at_non_update_steps(policy_update_freq):
     """Actor/temperature should only update when optimization_step % freq == 0."""
