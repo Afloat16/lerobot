@@ -95,7 +95,10 @@ def _weighted_worker(rank: int, port: int) -> None:
                     }
                 ),
                 episodes=None,
-                meta=SimpleNamespace(total_episodes=4),
+                meta=SimpleNamespace(
+                    total_episodes=4,
+                    episodes=[{"dataset_from_index": 2 * i, "dataset_to_index": 2 * i + 2} for i in range(4)],
+                ),
             )
             config = SampleWeightingConfig(
                 type="uniform" if name == "uniform" else "rabc",

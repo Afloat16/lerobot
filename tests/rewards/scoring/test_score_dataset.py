@@ -160,6 +160,41 @@ def test_rabc_rejects_sparse_scores_after_episode_start_moves(tmp_path: Path) ->
         RABCWeights(changed_dataset, "fake", "progress", chunk_size=1)
 
 
+@pytest.mark.parametrize("episode_length", [2, 4])
+def test_rabc_sparse_scores_keep_the_dataset_episode_end(tmp_path: Path, episode_length: int) -> None:
+    import torch
+
+    from lerobot.rewards.sarm.rabc import RABCWeights
+
+    dataset = FakeDataset(tmp_path / "dataset", lengths=(episode_length,))
+    scorer = FakeScorer(
+        result=FrameSignals(
+            frame_indices=np.asarray([0, 1], dtype=np.int64),
+            signals={"progress": np.asarray([0.0, 1.0], dtype=np.float32)},
+        )
+    )
+    score_dataset(dataset, scorer)
+    weighter = RABCWeights(dataset, "fake", "progress", chunk_size=1, device=torch.device("cpu"))
+
+    weights, _ = weighter.compute_batch_weights({"index": torch.tensor([0, 1])})
+    if episode_length == 2:
+        # At the actual episode end, retain the final frame's zero delta. The
+        # deltas [1, 0] have mean/std 0.5, giving raw weights [1, 0.5/(2+eps)].
+        raw_weights = torch.tensor([1.0, 0.5 / (2.0 + weighter.epsilon)])
+        assert weighter._compute_delta(1) == 0.0
+        assert weighter.delta_mean == pytest.approx(0.5)
+        assert weighter.delta_std == pytest.approx(0.5)
+    else:
+        # Frame 2 exists but was not scored: frame 1 has no valid delta and
+        # gets fallback_weight=1. Only frame 0's delta=1 contributes to stats.
+        raw_weights = torch.ones(2)
+        assert np.isnan(weighter._compute_delta(1))
+        assert weighter.delta_mean == pytest.approx(1.0)
+        assert weighter.delta_std == pytest.approx(weighter.epsilon)
+    expected = raw_weights * 2 / (raw_weights.sum() + weighter.epsilon)
+    torch.testing.assert_close(weights, expected)
+
+
 def test_rabc_accepts_scores_after_episodes_are_appended(tmp_path: Path) -> None:
     from lerobot.rewards.sarm.rabc import RABCWeights
 
