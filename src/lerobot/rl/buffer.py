@@ -643,8 +643,15 @@ class ReplayBuffer:
         transitions = []
         num_frames = len(dataset)
 
+        # Reuse the look-ahead frame on the next iteration instead of decoding it again.
+        # Transforms may be stochastic, so retain separate reads when they are configured.
+        reuse_samples = dataset.image_transforms is None
+        read_sample = (
+            functools.lru_cache(maxsize=1)(dataset.__getitem__) if reuse_samples else dataset.__getitem__
+        )
+
         # Check if the dataset has "next.done" key
-        sample = dataset[0]
+        sample = read_sample(0)
         has_done_key = DONE in sample
 
         # Check for complementary_info keys
@@ -656,7 +663,7 @@ class ReplayBuffer:
             print("'next.done' key not found in dataset. Inferring from episode boundaries...")
 
         for i in tqdm(range(num_frames)):
-            current_sample = dataset[i]
+            current_sample = read_sample(i)
 
             # ----- 1) Current state -----
             current_state: dict[str, torch.Tensor] = {}
@@ -679,7 +686,7 @@ class ReplayBuffer:
                 if i == num_frames - 1:
                     done = True
                 elif i < num_frames - 1:
-                    next_sample = dataset[i + 1]
+                    next_sample = read_sample(i + 1)
                     if next_sample["episode_index"] != current_sample["episode_index"]:
                         done = True
 
@@ -691,12 +698,15 @@ class ReplayBuffer:
             # Otherwise (done=True or next sample crosses to a new episode), next_state = current_state.
             next_state = current_state  # default
             if not done and (i < num_frames - 1):
-                next_sample = dataset[i + 1]
+                next_sample = read_sample(i + 1)
                 if next_sample["episode_index"] == current_sample["episode_index"]:
                     # Build next_state from the same keys
                     next_state_data: dict[str, torch.Tensor] = {}
                     for key in state_keys:
                         val = next_sample[key]
+                        if reuse_samples:
+                            # Keep neighboring transitions' state tensors independently writable.
+                            val = val.clone()
                         next_state_data[key] = val.unsqueeze(0)  # Add batch dimension
                     next_state = next_state_data
 
