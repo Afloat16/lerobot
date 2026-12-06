@@ -213,6 +213,36 @@ def test_deterministic_sampler_resume_is_exact_at_scale():
     assert list(resumed) == epoch_0[start:]
 
 
+@pytest.mark.parametrize("shuffle", [False, True])
+@pytest.mark.parametrize("remap", [False, True])
+def test_sampler_preserves_frame_order_across_index_chunks(shuffle, remap):
+    starts, ends = [0, 2100, 10000, 12345], [1800, 6500, 12345, 18002]
+    selected = [0, 2, 3]
+    selected_frames = [frame for episode in selected for frame in range(starts[episode], ends[episode])]
+    mapping = {frame: index for index, frame in enumerate(selected_frames)} if remap else None
+    expected = [frame for episode in selected for frame in range(starts[episode] + 2, ends[episode] - 3)]
+    sampler = EpisodeAwareSampler(
+        starts,
+        ends,
+        episode_indices_to_use=selected,
+        drop_n_first_frames=2,
+        drop_n_last_frames=3,
+        shuffle=shuffle,
+        seed=17,
+        absolute_to_relative_idx=mapping,
+    )
+    if shuffle:
+        permutation = torch.randperm(len(expected), generator=sampler._epoch_generator(3)).tolist()
+        expected = [expected[index] for index in permutation]
+    if mapping is not None:
+        expected = [mapping[frame] for frame in expected]
+    for start in (0, 4095, 4096, 4097, len(expected) - 2, len(expected)):
+        sampler.load_state_dict({"epoch": 3, "start_index": start})
+        actual = list(sampler)
+        assert actual == expected[start:]
+        assert all(isinstance(frame, int) for frame in actual)
+
+
 def test_compute_sampler_state():
     # 100 frames, batch 10, 2 ranks -> 10 underlying batches, 5 per rank per epoch.
     assert compute_sampler_state(step=0, num_frames=100, batch_size=10, num_processes=2) == {

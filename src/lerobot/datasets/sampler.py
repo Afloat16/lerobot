@@ -147,13 +147,23 @@ class EpisodeAwareSampler:
         return self._iter_epoch(epoch, start)
 
     def _iter_epoch(self, epoch: int, start: int) -> Iterator[int]:
-        if self.shuffle:
-            order = torch.randperm(self._num_frames, generator=self._epoch_generator(epoch))
-            for k in range(start, self._num_frames):
-                yield self._frame_index(int(order[k]))
-        else:
-            for k in range(start, self._num_frames):
-                yield self._frame_index(k)
+        order = (
+            torch.randperm(self._num_frames, generator=self._epoch_generator(epoch)).numpy()
+            if self.shuffle
+            else None
+        )
+        episode_offsets = np.concatenate(([0], self._cum_lengths[:-1]))
+        # Map bounded chunks in NumPy instead of crossing the tensor/NumPy boundary for every frame.
+        for k in range(start, self._num_frames, 4096):
+            end = min(k + 4096, self._num_frames)
+            positions = order[k:end] if order is not None else np.arange(k, end, dtype=np.int64)
+            episodes = np.searchsorted(self._cum_lengths, positions, side="right")
+            indices = (self._starts[episodes] + positions - episode_offsets[episodes]).tolist()
+            if self._absolute_to_relative is None:
+                yield from indices
+            else:
+                for index in indices:
+                    yield self._absolute_to_relative[index]
 
     def __len__(self) -> int:
         return self._num_frames
