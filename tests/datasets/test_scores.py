@@ -285,6 +285,59 @@ def test_scores_upload_to_a_branch_without_moving_the_version_tag(monkeypatch, t
     api.create_tag.assert_not_called()
 
 
+@pytest.mark.parametrize("branch_exists", [False, True])
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_scores_upload_protects_scores_inherited_by_branch(monkeypatch, tmp_path, branch_exists, overwrite):
+    import lerobot.datasets.scores as scores
+
+    dataset = FakeDataset(tmp_path / "dataset", [2])
+    add_scores(dataset, "test", dense(dataset), info=INFO)
+    local_path = dataset.root / "scores" / "test.parquet"
+    published = local_path.read_bytes()
+    remote_files = {dataset.revision: {"scores/test.parquet": published}}
+    if branch_exists:
+        remote_files["scores"] = remote_files[dataset.revision].copy()
+
+    add_scores(
+        dataset,
+        "test",
+        lambda _: (np.arange(2), {COLUMN: np.ones(2, dtype=np.float32)}),
+        info=INFO,
+        overwrite=True,
+    )
+    replacement = local_path.read_bytes()
+    assert replacement != published
+
+    def create_branch(repo_id, *, branch, revision, **kwargs):
+        remote_files.setdefault(branch, remote_files[revision].copy())
+
+    def upload_file(*, path_or_fileobj, path_in_repo, revision, **kwargs):
+        remote_files[revision][path_in_repo] = path_or_fileobj.read_bytes()
+        return SimpleNamespace(oid="uploaded-commit")
+
+    api = Mock(spec=scores.HfApi)
+    api.create_branch.side_effect = create_branch
+    api.file_exists.side_effect = (
+        lambda repo_id, filename, *, revision, **kwargs: filename in remote_files.get(revision, {})
+    )
+    api.upload_file.side_effect = upload_file
+    monkeypatch.setattr(scores, "HfApi", lambda: api)
+
+    if overwrite:
+        push_scores_to_hub(dataset, "test", branch="scores", overwrite=True)
+        assert remote_files["scores"]["scores/test.parquet"] == replacement
+        api.upload_file.assert_called_once()
+    else:
+        with pytest.raises(FileExistsError, match="overwrite=True"):
+            push_scores_to_hub(dataset, "test", branch="scores")
+        assert remote_files["scores"]["scores/test.parquet"] == published
+        api.upload_file.assert_not_called()
+        api.delete_tag.assert_not_called()
+        api.create_tag.assert_not_called()
+
+    assert remote_files[dataset.revision]["scores/test.parquet"] == published
+
+
 def test_scores_resume_skips_atomic_completed_parts(tmp_path):
     dataset = FakeDataset(tmp_path / "dataset", [2, 2])
 

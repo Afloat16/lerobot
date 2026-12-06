@@ -725,7 +725,8 @@ def push_scores_to_hub(
             Defaults to the main branch.
         tag_version: If ``True``, move the codebase version tag to the upload commit, as
             ``LeRobotDataset.push_to_hub`` does, so loading the dataset at that tag finds the score.
-        overwrite: If ``True``, replace a score with the same name already on the Hub.
+        overwrite: If ``True``, replace a score with the same name on the target branch, including
+            a score inherited from the dataset's revision when creating a new branch.
 
     Raises:
         FileNotFoundError: If the score does not exist locally.
@@ -737,15 +738,15 @@ def push_scores_to_hub(
 
     path_in_repo = f"{SCORES_DIR}/{local_path.name}"
     hub_api = HfApi()
+    if branch:
+        hub_api.create_branch(
+            dataset.repo_id, branch=branch, revision=dataset.revision, repo_type="dataset", exist_ok=True
+        )
     if not overwrite and hub_api.file_exists(
         dataset.repo_id, path_in_repo, repo_type="dataset", revision=branch
     ):
         raise FileExistsError(
             f"Score {name!r} already exists in hf://datasets/{dataset.repo_id}; set overwrite=True to replace it"
-        )
-    if branch:
-        hub_api.create_branch(
-            dataset.repo_id, branch=branch, revision=dataset.revision, repo_type="dataset", exist_ok=True
         )
     commit = hub_api.upload_file(
         path_or_fileobj=local_path,
