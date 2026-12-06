@@ -904,6 +904,57 @@ def test_load_scores_memory_maps_selected_episodes_and_columns(tmp_path):
     assert list(table["index"]) == [4, 5, 10, 11, 18, 19]
 
 
+def test_load_scores_validates_large_episodes_without_changing_projection(tmp_path):
+    lengths = [150_001, 150_003, 7]
+    dataset = FakeDataset(tmp_path / "dataset", lengths)
+    add_scores(dataset, "test", dense(dataset), info=INFO)
+
+    table = load_scores(dataset, "test", episodes=[0, 1], columns=[COLUMN, "index"])
+
+    assert isinstance(table.data, MemoryMappedTable)
+    assert table.column_names == [COLUMN, "index"]
+    assert len(table) == sum(lengths[:2])
+    values = table.with_format("numpy")[:]
+    np.testing.assert_array_equal(values["index"], np.arange(sum(lengths[:2])))
+    np.testing.assert_array_equal(
+        values[COLUMN],
+        np.concatenate([np.linspace(0.0, 1.0, length, dtype=np.float32) for length in lengths[:2]]),
+    )
+
+
+@pytest.mark.parametrize("episode_index", [0, 1])
+def test_load_scores_rejects_misalignment_at_the_end_of_large_episodes(tmp_path, episode_index):
+    dataset = FakeDataset(tmp_path / "dataset", [150_001, 150_003])
+    add_scores(dataset, "test", dense(dataset), info=INFO)
+    path = dataset.root / "scores" / "test.parquet"
+    table = pq.read_table(path)
+    indices = table["index"].to_numpy().copy()
+    indices[dataset.meta.episodes[episode_index]["dataset_to_index"] - 1] += 1
+    table = table.set_column(table.schema.get_field_index("index"), "index", pa.array(indices))
+    pq.write_table(table, path)
+
+    with pytest.raises(ValueError, match=f"no longer aligns with episode {episode_index}"):
+        load_scores(dataset, "test", columns=[COLUMN])
+    with pytest.raises(ValueError, match=f"no longer aligns with episode {episode_index}"):
+        merge_scores(dataset, ["test"], name="merged")
+    assert not (dataset.root / "scores" / "merged.parquet").exists()
+
+
+def test_load_scores_validates_sparse_high_episode_indices(tmp_path):
+    dataset = FakeDataset(tmp_path / "dataset", [2] * 2048)
+    add_scores(dataset, "test", dense(dataset), info=INFO, episodes=[2047])
+
+    table = load_scores(dataset, "test", episodes=[2047])
+
+    assert list(table["index"]) == [4094, 4095]
+    assert list(table["episode_index"]) == [2047, 2047]
+    assert list(table["frame_index"]) == [0, 1]
+
+    edited = FakeDataset(dataset.root, [2] * 2046 + [3, 1])
+    with pytest.raises(ValueError, match="no longer aligns with episode 2047"):
+        load_scores(edited, "test", episodes=[2047])
+
+
 @pytest.mark.parametrize("empty_file", [False, True])
 def test_load_scores_preserves_types_when_no_rows_match(tmp_path, empty_file):
     dataset = FakeDataset(tmp_path / "dataset", [2, 2])

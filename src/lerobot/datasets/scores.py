@@ -427,20 +427,23 @@ def _read_schema(path: Path) -> pa.Schema:
     return schema
 
 
-def _validate_rows_match_episodes(dataset: LeRobotDataset, name: str, keys: pa.Table) -> None:
+def _validate_rows_match_episodes(
+    dataset: LeRobotDataset, name: str, keys: pa.Table | pa.RecordBatch
+) -> None:
     """Raise if a row no longer points at its frame, for example after episodes are deleted or reordered."""
     if keys.num_rows == 0:
         return
     indices = keys.column("index").to_numpy()
     episodes = keys.column("episode_index").to_numpy()
     frames = keys.column("frame_index").to_numpy()
-    starts: np.ndarray = np.zeros(int(episodes.max()) + 1, dtype=np.int64)
+    episode_indices, positions = np.unique(episodes, return_inverse=True)
+    starts: np.ndarray = np.zeros(len(episode_indices), dtype=np.int64)
     ends = np.zeros_like(starts)
-    for episode_index in np.unique(episodes):
+    for position, episode_index in enumerate(episode_indices):
         episode = dataset.meta.episodes[int(episode_index)]
-        starts[episode_index] = int(episode["dataset_from_index"])
-        ends[episode_index] = int(episode["dataset_to_index"])
-    misaligned = (frames < 0) | (indices != starts[episodes] + frames) | (indices >= ends[episodes])
+        starts[position] = int(episode["dataset_from_index"])
+        ends[position] = int(episode["dataset_to_index"])
+    misaligned = (frames < 0) | (indices != starts[positions] + frames) | (indices >= ends[positions])
     if misaligned.any():
         episode_index = int(episodes[np.argmax(misaligned)])
         raise ValueError(
@@ -522,10 +525,15 @@ def load_scores(
     selected = sorted(_resolve_episode_indices(dataset, episodes))
     requested = schema.names if columns is None else list(columns)
     filters = pa_ds.field("episode_index").isin(selected)
-    keys = pa_ds.dataset(path, format="parquet").to_table(columns=list(RESERVED_COLUMNS), filter=filters)
-    _validate_rows_match_episodes(dataset, name, keys)
+    # Validate in batches so reading a memory-mapped score does not first load all its keys into RAM.
+    has_rows = False
+    for keys in pa_ds.dataset(path, format="parquet").to_batches(
+        columns=list(RESERVED_COLUMNS), filter=filters, batch_readahead=1
+    ):
+        _validate_rows_match_episodes(dataset, name, keys)
+        has_rows |= keys.num_rows > 0
     # Return a typed empty dataset when no score rows match the selection.
-    if keys.num_rows == 0:
+    if not has_rows:
         scores = datasets.Dataset(schema.empty_table().select(requested))
     else:
         scores = datasets.Dataset.from_parquet(
@@ -670,15 +678,14 @@ def merge_scores(
             or identity["total_frames"] > dataset.meta.total_frames
         ):
             raise ValueError(f"Score {part!r} no longer aligns with this dataset; score it again")
-        _validate_rows_match_episodes(dataset, part, pq.read_table(path, columns=list(RESERVED_COLUMNS)))
         if not schema.equals(reference, check_metadata=False) or metadata != reference_metadata:
             raise ValueError(f"Score {part!r} has different columns or info than {names[0]!r}")
         parquet_file = pq.ParquetFile(path)
         row_groups = {}
         for row_group in range(parquet_file.num_row_groups):
-            episodes = np.unique(
-                parquet_file.read_row_group(row_group, columns=["episode_index"]).column(0).to_numpy()
-            )
+            keys = parquet_file.read_row_group(row_group, columns=list(RESERVED_COLUMNS))
+            _validate_rows_match_episodes(dataset, part, keys)
+            episodes = np.unique(keys.column("episode_index").to_numpy())
             if episodes.size != 1 or int(episodes[0]) in row_groups:
                 raise ValueError(f"Score {part!r} does not hold one row group per episode; score it again")
             row_groups[int(episodes[0])] = (parquet_file, row_group)
