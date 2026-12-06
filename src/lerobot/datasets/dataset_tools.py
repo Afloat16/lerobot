@@ -627,14 +627,16 @@ def _copy_and_reindex_data(
 
         _write_parquet(df, dst_path, dst_meta)
 
+        # Resolve every episode's bounds in one pass over the file, rather than
+        # filtering all frames again for each episode that remains.
+        episode_bounds = df.groupby("episode_index", sort=False)["index"].agg(["min", "max"])
         for ep_old_idx in episodes_to_keep:
             ep_new_idx = episode_mapping[ep_old_idx]
-            ep_df = df[df["episode_index"] == ep_new_idx]
             episode_data_metadata[ep_new_idx] = {
                 "data/chunk_index": chunk_idx,
                 "data/file_index": file_idx,
-                "dataset_from_index": int(ep_df["index"].min()),
-                "dataset_to_index": int(ep_df["index"].max() + 1),
+                "dataset_from_index": int(episode_bounds.at[ep_new_idx, "min"]),
+                "dataset_to_index": int(episode_bounds.at[ep_new_idx, "max"] + 1),
             }
 
         global_index += len(df)

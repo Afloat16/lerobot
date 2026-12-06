@@ -192,6 +192,59 @@ def test_delete_empty_list(sample_dataset, tmp_path):
         )
 
 
+@pytest.mark.parametrize("operation", ["delete", "split"])
+def test_edited_episode_bounds_across_data_files(operation, tmp_path):
+    """Reindexed bounds select the right variable-length episode across file boundaries."""
+    features = {
+        "action": {"dtype": "float32", "shape": (2,), "names": None},
+        "observation.state": {"dtype": "float32", "shape": (2,), "names": None},
+    }
+    root = tmp_path / "source"
+    source = LeRobotDataset.create(repo_id=DUMMY_REPO_ID, fps=DEFAULT_FPS, root=root, features=features)
+    source.meta.info.chunks_size = 1
+    lengths = [1, 4, 2, 6, 3, 5]
+    for episode, length in enumerate(lengths):
+        # Start the fourth episode in a new chunk, then keep the remaining episodes together.
+        source.meta.info.data_files_size_in_mb = 0.001 if episode == 3 else 100
+        for frame in range(length):
+            values = np.array([episode, frame], dtype=np.float32)
+            source.add_frame(
+                {"action": values, "observation.state": values + 100, "task": f"task_{episode % 2}"}
+            )
+        source.save_episode()
+    source.finalize()
+    source = LeRobotDataset(DUMMY_REPO_ID, root=root)
+    assert [episode["data/chunk_index"] for episode in source.meta.episodes] == [0, 0, 0, 1, 1, 1]
+
+    if operation == "delete":
+        kept = [0, 2, 3, 4, 5]
+        edited = delete_episodes(source, [1], output_dir=tmp_path / "edited")
+    else:
+        kept = [1, 4, 5]
+        edited = split_dataset(source, {"train": kept}, output_dir=tmp_path / "edited")["train"]
+
+    start = 0
+    for new_index, old_index in enumerate(kept):
+        episode = edited.meta.episodes[new_index]
+        stop = start + lengths[old_index]
+        assert episode["dataset_from_index"] == start
+        assert episode["dataset_to_index"] == stop
+        assert episode["data/chunk_index"] == source.meta.episodes[old_index]["data/chunk_index"]
+        assert episode["data/file_index"] == source.meta.episodes[old_index]["data/file_index"]
+        for offset, index in enumerate(range(start, stop)):
+            actual = edited[index]
+            torch.testing.assert_close(
+                actual["action"], torch.tensor([old_index, offset], dtype=torch.float32)
+            )
+            torch.testing.assert_close(actual["observation.state"], actual["action"] + 100)
+            assert actual["episode_index"].item() == new_index
+            assert actual["frame_index"].item() == offset
+            assert actual["index"].item() == index
+            assert actual["task"] == f"task_{old_index % 2}"
+        start = stop
+    assert len(edited) == start
+
+
 def test_split_by_episodes(sample_dataset, tmp_path):
     """Test splitting dataset by specific episode indices."""
     splits = {
