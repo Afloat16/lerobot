@@ -234,3 +234,32 @@ def test_compute_sampler_state():
         "epoch": 1,
         "start_index": 100,
     }
+
+
+@pytest.mark.parametrize("shuffle", [False, True])
+@pytest.mark.parametrize("remap", [False, True])
+@pytest.mark.parametrize("start", [0, 1, 1023, 1024, 2200, 3000])
+def test_frame_mapping_preserves_order_across_blocks(shuffle, remap, start):
+    # Unequal episode lengths, gaps, dropped boundary frames, and a filtered episode.
+    frames = [*range(12, 1012), *range(3002, 5002)]
+    mapping = {frame: relative for relative, frame in enumerate(frames)} if remap else None
+    sampler = EpisodeAwareSampler(
+        [10, 2000, 3000],
+        [1015, 2010, 5005],
+        episode_indices_to_use=[0, 2],
+        drop_n_first_frames=2,
+        drop_n_last_frames=3,
+        shuffle=shuffle,
+        seed=42,
+        absolute_to_relative_idx=mapping,
+    )
+    expected = [mapping[frame] if mapping is not None else frame for frame in frames]
+    if shuffle:
+        order = torch.randperm(len(expected), generator=sampler._epoch_generator(3)).tolist()
+        expected = [expected[index] for index in order]
+    sampler.load_state_dict({"epoch": 3, "start_index": start})
+
+    actual = list(sampler)
+
+    assert actual == expected[start:]
+    assert all(type(index) is int for index in actual)
