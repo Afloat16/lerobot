@@ -29,7 +29,11 @@ import pandas as pd
 import torch
 
 from lerobot.configs import VIDEO_ENCODER_INFO_KEYS
-from lerobot.datasets.aggregate import aggregate_datasets, merge_video_feature_info_for_aggregate
+from lerobot.datasets.aggregate import (
+    aggregate_datasets,
+    merge_video_feature_info_for_aggregate,
+    update_meta_data,
+)
 from lerobot.datasets.feature_utils import features_equal_for_merge
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
 from lerobot.datasets.utils import EPISODES_DIR
@@ -41,6 +45,76 @@ from tests.fixtures.constants import (
 )
 
 pytestmark = pytest.mark.dataset
+
+
+@pytest.mark.parametrize("mapping_mode", ["destinations", "offsets", "legacy"])
+@pytest.mark.parametrize("timestamp_dtype", [np.float32, np.float64])
+def test_update_video_metadata_by_source_file(mapping_mode, timestamp_dtype):
+    """Repeated source files keep their camera-specific mapping and missing-key defaults."""
+    df = pd.DataFrame(
+        {
+            "meta/episodes/chunk_index": [0, 0, 0, 0],
+            "meta/episodes/file_index": [1, 1, 1, 1],
+            "data/chunk_index": [0, 0, 1, 1],
+            "data/file_index": [2, 2, 3, 3],
+            "dataset_from_index": [0, 10, 20, 30],
+            "dataset_to_index": [10, 20, 30, 40],
+            "episode_index": [0, 1, 2, 3],
+        },
+        index=[7, 4, 10, 2],
+    )
+    video_idx = {}
+    for camera, chunks, files, destinations, offsets in (
+        ("front", [1, 0, 1, 9], [2, 4, 2, 8], {(1, 2): (20, 30)}, {(1, 2): 10.25, (0, 4): 20.5}),
+        (
+            "wrist",
+            [0, 0, 0, 3],
+            [1, 1, 2, 2],
+            {(0, 1): (8, 9), (0, 2): (4, 5)},
+            {(0, 1): 0.25, (0, 2): 7.125},
+        ),
+    ):
+        df[f"videos/{camera}/chunk_index"] = np.array(chunks, dtype=np.int32)
+        df[f"videos/{camera}/file_index"] = np.array(files, dtype=np.int32)
+        df[f"videos/{camera}/from_timestamp"] = np.array([0.0, 1.0, 2.0, 3.0], dtype=timestamp_dtype)
+        df[f"videos/{camera}/to_timestamp"] = np.array([1.0, 2.0, 3.0, 4.0], dtype=timestamp_dtype)
+        video_idx[camera] = {"chunk": 90, "file": 91, "latest_duration": 6.75, "episode_duration": 0.0}
+        if mapping_mode != "legacy":
+            video_idx[camera]["src_to_offset"] = offsets
+        if mapping_mode == "destinations":
+            video_idx[camera]["src_to_dst"] = destinations
+
+    expected = df.copy()
+    expected["meta/episodes/chunk_index"] += 3
+    expected["meta/episodes/file_index"] += 4
+    expected["data/chunk_index"] += 5
+    expected["data/file_index"] += 6
+    expected["dataset_from_index"] += 100
+    expected["dataset_to_index"] += 100
+    expected["episode_index"] += 10
+    for camera, chunks, files, offsets in (
+        ("front", [20, 90, 20, 90], [30, 91, 30, 91], [10.25, 20.5, 10.25, 0.0]),
+        ("wrist", [8, 8, 4, 90], [9, 9, 5, 91], [0.25, 0.25, 7.125, 0.0]),
+    ):
+        expected[f"videos/{camera}/chunk_index"] = (
+            np.array(chunks, dtype=np.int32) if mapping_mode == "destinations" else 90
+        )
+        expected[f"videos/{camera}/file_index"] = (
+            np.array(files, dtype=np.int32) if mapping_mode == "destinations" else 91
+        )
+        offsets = np.array(offsets if mapping_mode != "legacy" else [6.75] * 4, dtype=timestamp_dtype)
+        expected[f"videos/{camera}/from_timestamp"] += offsets
+        expected[f"videos/{camera}/to_timestamp"] += offsets
+
+    actual = update_meta_data(
+        df,
+        SimpleNamespace(info=SimpleNamespace(total_frames=100, total_episodes=10)),
+        {"chunk": 3, "file": 4},
+        {"chunk": 5, "file": 6},
+        video_idx,
+    )
+
+    pd.testing.assert_frame_equal(actual, expected)
 
 
 def assert_data_shards_one_row_group_per_episode(root):

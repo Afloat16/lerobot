@@ -256,40 +256,36 @@ def update_meta_data(
         df["data/chunk_index"] = df["data/chunk_index"] + data_idx["chunk"]
         df["data/file_index"] = df["data/file_index"] + data_idx["file"]
     for key, video_idx in videos_idx.items():
-        # Store original video file indices before updating
         orig_chunk_col = f"videos/{key}/chunk_index"
         orig_file_col = f"videos/{key}/file_index"
-        df["_orig_chunk"] = df[orig_chunk_col].copy()
-        df["_orig_file"] = df[orig_file_col].copy()
-
-        # Get mappings for this video key
         src_to_offset = video_idx.get("src_to_offset", {})
         src_to_dst = video_idx.get("src_to_dst", {})
 
-        # Apply per-source-file mappings
-        if src_to_dst:
-            # Map each episode to its correct destination file and apply offset
-            for idx in df.index:
-                src_key = (df.at[idx, "_orig_chunk"], df.at[idx, "_orig_file"])
-
-                # Get destination chunk/file for this source file
-                dst_chunk, dst_file = src_to_dst.get(src_key, (video_idx["chunk"], video_idx["file"]))
-                df.at[idx, orig_chunk_col] = dst_chunk
-                df.at[idx, orig_file_col] = dst_file
-
-                # Apply timestamp offset
-                offset = src_to_offset.get(src_key, 0)
-                df.at[idx, f"videos/{key}/from_timestamp"] += offset
-                df.at[idx, f"videos/{key}/to_timestamp"] += offset
-        elif src_to_offset:
-            # Fallback: use same destination for all, but apply per-file offsets
-            df[orig_chunk_col] = video_idx["chunk"]
-            df[orig_file_col] = video_idx["file"]
-            for idx in df.index:
-                src_key = (df.at[idx, "_orig_chunk"], df.at[idx, "_orig_file"])
-                offset = src_to_offset.get(src_key, 0)
-                df.at[idx, f"videos/{key}/from_timestamp"] += offset
-                df.at[idx, f"videos/{key}/to_timestamp"] += offset
+        if src_to_dst or src_to_offset:
+            # Episodes sharing a source video file share its destination and time offset.
+            # Resolve each file once, then gather the mapping for all of its episodes.
+            source_files = pd.MultiIndex.from_arrays([df[orig_chunk_col], df[orig_file_col]])
+            file_codes, unique_files = pd.factorize(source_files)
+            if src_to_dst:
+                destinations = np.asarray(
+                    [
+                        src_to_dst.get(src_key, (video_idx["chunk"], video_idx["file"]))
+                        for src_key in unique_files
+                    ]
+                ).reshape(-1, 2)
+                for column, values in zip(
+                    (orig_chunk_col, orig_file_col), destinations[file_codes].T, strict=True
+                ):
+                    df[column] = pd.Series(values, index=df.index, dtype=df[column].dtype)
+            else:
+                df[orig_chunk_col] = video_idx["chunk"]
+                df[orig_file_col] = video_idx["file"]
+            offsets = np.asarray([src_to_offset.get(src_key, 0) for src_key in unique_files])[file_codes]
+            for column in (f"videos/{key}/from_timestamp", f"videos/{key}/to_timestamp"):
+                adjusted = df[column] + offsets
+                if pd.api.types.is_float_dtype(df[column].dtype):
+                    adjusted = adjusted.astype(df[column].dtype)
+                df[column] = adjusted
         else:
             # Fallback to simple offset (for backward compatibility)
             df[orig_chunk_col] = video_idx["chunk"]
@@ -298,9 +294,6 @@ def update_meta_data(
                 df[f"videos/{key}/from_timestamp"] + video_idx["latest_duration"]
             )
             df[f"videos/{key}/to_timestamp"] = df[f"videos/{key}/to_timestamp"] + video_idx["latest_duration"]
-
-        # Clean up temporary columns
-        df = df.drop(columns=["_orig_chunk", "_orig_file"])
 
     df["dataset_from_index"] = df["dataset_from_index"] + dst_meta.info.total_frames
     df["dataset_to_index"] = df["dataset_to_index"] + dst_meta.info.total_frames
