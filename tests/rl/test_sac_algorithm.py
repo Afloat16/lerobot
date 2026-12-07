@@ -15,6 +15,10 @@
 # limitations under the License.
 """Tests for the RL algorithm abstraction and SACAlgorithm implementation."""
 
+import copy
+from functools import partial
+from types import MethodType
+
 import pytest
 
 pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
@@ -315,6 +319,112 @@ def test_update_utd_ratio_3_critic_warmup_changes_weights():
             changed = True
             break
     assert changed, "Critic weights should have changed after UTD update"
+
+
+def _actor_loss_with_critic_gradients(algorithm, batch):
+    observations = batch["state"]
+    features = batch.get("observation_feature")
+    actions, log_probs, _ = algorithm.policy.actor(observations, features)
+    q_values = algorithm._critic_forward(observations, actions, observation_features=features)
+    return (algorithm.temperature * log_probs - q_values.min(dim=0)[0]).mean()
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+@pytest.mark.parametrize("shared_encoder", [False, True])
+@pytest.mark.parametrize("compile_critics", [False, True])
+def test_actor_head_gradient_elision_preserves_updates(
+    monkeypatch, with_images, shared_encoder, compile_critics
+):
+    compiled_graphs = []
+
+    def compile_backend(graph, example_inputs):
+        from torch._dynamo.backends.registry import lookup_backend
+
+        compiled_graphs.append(graph)
+        return lookup_backend("aot_eager")(graph, example_inputs)
+
+    if compile_critics:
+        torch.compiler.reset()
+        monkeypatch.setattr(torch, "compile", partial(torch.compile, backend=compile_backend))
+    config = _make_sac_config(with_images=with_images, num_discrete_actions=3)
+    config.shared_encoder = shared_encoder
+    policy = GaussianActorPolicy(config=config)
+    algorithm_config = SACAlgorithmConfig.from_policy_config(config)
+    algorithm_config.critic_network_kwargs.dropout_rate = 0.2
+    algorithm_config.use_torch_compile = compile_critics
+    algorithm_config.utd_ratio = 2
+    algorithm_config.policy_update_freq = 2
+    algorithm = SACAlgorithm(policy, algorithm_config)
+    algorithm.make_optimizers_and_scheduler()
+    reference = copy.deepcopy(algorithm)
+    reference._compute_loss_actor = MethodType(_actor_loss_with_critic_gradients, reference)
+
+    warmed_graph_count = None
+    for step in range(3):
+        batches = [_make_batch(with_images=with_images, action_dim=7) for _ in range(2)]
+        for batch in batches:
+            batch[ACTION][:, -1] = torch.arange(batch[ACTION].shape[0]) % 3
+        rng_before = torch.get_rng_state()
+        expected_stats = reference.update(iter(batches))
+        expected_rng = torch.get_rng_state()
+        torch.set_rng_state(rng_before)
+        stats = algorithm.update(iter(batches))
+
+        assert stats == expected_stats
+        assert torch.equal(torch.get_rng_state(), expected_rng)
+        torch.testing.assert_close(
+            algorithm.policy.state_dict(), reference.policy.state_dict(), rtol=0, atol=0
+        )
+        torch.testing.assert_close(algorithm.state_dict(), reference.state_dict(), rtol=0, atol=0)
+        for name, optimizer in algorithm.optimizers.items():
+            torch.testing.assert_close(
+                optimizer.state_dict(), reference.optimizers[name].state_dict(), rtol=0, atol=0
+            )
+        for actual, expected in zip(
+            algorithm.policy.actor.parameters(), reference.policy.actor.parameters(), strict=True
+        ):
+            if expected.grad is None:
+                assert actual.grad is None
+            else:
+                torch.testing.assert_close(actual.grad, expected.grad, rtol=0, atol=0)
+        if compile_critics:
+            if step == 0:
+                warmed_graph_count = len(compiled_graphs)
+                assert warmed_graph_count > 0
+            else:
+                assert len(compiled_graphs) == warmed_graph_count
+
+
+def test_actor_loss_preserves_accumulated_critic_head_gradients():
+    algorithm, _ = _make_algorithm()
+    heads = list(algorithm.critic_ensemble.critics.parameters())
+    heads[0].requires_grad_(False)
+    for parameter in heads:
+        parameter.grad = torch.randn_like(parameter)
+    gradients = [parameter.grad.clone() for parameter in heads]
+    flags = [parameter.requires_grad for parameter in heads]
+
+    algorithm._compute_loss_actor(_make_batch()).backward()
+
+    assert [parameter.requires_grad for parameter in heads] == flags
+    for parameter, gradient in zip(heads, gradients, strict=True):
+        torch.testing.assert_close(parameter.grad, gradient, rtol=0, atol=0)
+    assert any(parameter.grad is not None for parameter in algorithm.policy.actor.parameters())
+
+
+def test_actor_loss_restores_critic_flags_when_forward_raises(monkeypatch):
+    algorithm, _ = _make_algorithm()
+    parameters = list(algorithm.critic_ensemble.parameters())
+    parameters[-1].requires_grad_(False)
+    flags = [parameter.requires_grad for parameter in parameters]
+
+    def fail_forward(*args, **kwargs):
+        raise RuntimeError("critic forward failed")
+
+    monkeypatch.setattr(algorithm, "_critic_forward", fail_forward)
+    with pytest.raises(RuntimeError, match="critic forward failed"):
+        algorithm._compute_loss_actor(_make_batch())
+    assert [parameter.requires_grad for parameter in parameters] == flags
 
 
 # ===========================================================================

@@ -396,12 +396,21 @@ class SACAlgorithm(RLAlgorithm):
 
         actions_pi, log_probs, _ = self.policy.actor(observations, observation_features)
 
-        q_preds = self._critic_forward(
-            observations=observations,
-            actions=actions_pi,
-            use_target=False,
-            observation_features=observation_features,
-        )
+        # Actor updates need gradients through Q to actions, but do not optimize
+        # the critic heads. Keep the encoder's existing gradient behavior intact.
+        critic_params = [p for p in self.critic_ensemble.critics.parameters() if p.requires_grad]
+        for p in critic_params:
+            p.requires_grad_(False)
+        try:
+            q_preds = self._critic_forward(
+                observations=observations,
+                actions=actions_pi,
+                use_target=False,
+                observation_features=observation_features,
+            )
+        finally:
+            for p in critic_params:
+                p.requires_grad_(True)
         min_q_preds = q_preds.min(dim=0)[0]
 
         actor_loss = ((self.temperature * log_probs) - min_q_preds).mean()
