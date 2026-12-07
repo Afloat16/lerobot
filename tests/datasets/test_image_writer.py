@@ -14,10 +14,12 @@
 import queue
 import time
 from multiprocessing import queues
+from threading import Event
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+import torch
 from PIL import Image
 
 pytest.importorskip("datasets", reason="datasets is required (install lerobot[dataset])")
@@ -168,6 +170,57 @@ def test_save_image_numpy(tmp_path, img_array_factory):
         saved_image = np.array(Image.open(fpath))
         assert np.array_equal(image_array, saved_image)
     finally:
+        writer.stop()
+
+
+@pytest.mark.parametrize("kind", ["numpy", "numpy_view", "tensor", "tensor_view", "pil", "depth"])
+def test_save_image_snapshots_reused_buffer(tmp_path, monkeypatch, kind):
+    entered = Event()
+    release = Event()
+
+    def delayed_write(image, fpath, compress_level):
+        entered.set()
+        release.wait(timeout=10)
+        write_image(image, fpath, compress_level)
+
+    monkeypatch.setattr("lerobot.datasets.image_writer.write_image", delayed_write)
+    if kind == "pil":
+        image = Image.new("RGB", (12, 8))
+
+        def fill(value):
+            image.paste((value, value, value), (0, 0, 12, 8))
+
+    elif kind.startswith("tensor"):
+        image = torch.zeros(3, 8, 12) if kind == "tensor" else torch.zeros(3, 16, 24)[:, ::2, ::2]
+
+        def fill(value):
+            image.fill_(value / 255)
+
+    else:
+        if kind == "depth":
+            image = np.zeros((8, 12), dtype=np.uint16)
+        elif kind == "numpy_view":
+            image = np.zeros((16, 24, 3), dtype=np.uint8)[::2, ::2]
+        else:
+            image = np.zeros((8, 12, 3), dtype=np.uint8)
+        fill = image.fill
+
+    last_value = 65535 if kind == "depth" else 255
+    writer = AsyncImageWriter(num_threads=1)
+    try:
+        writer.save_image(image, tmp_path / "first.png")
+        assert entered.wait(timeout=10)
+        fill(last_value)
+        writer.save_image(image, tmp_path / "second.png")
+        fill(17)
+        release.set()
+        writer.wait_until_done()
+        for filename, value in [("first.png", 0), ("second.png", last_value)]:
+            with Image.open(tmp_path / filename) as saved:
+                assert saved.size == (12, 8)
+                np.testing.assert_array_equal(np.asarray(saved), value)
+    finally:
+        release.set()
         writer.stop()
 
 

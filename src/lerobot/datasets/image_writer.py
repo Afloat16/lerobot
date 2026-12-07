@@ -240,9 +240,12 @@ class AsyncImageWriter:
     def save_image(
         self, image: torch.Tensor | np.ndarray | PIL.Image.Image, fpath: Path, compress_level: int = 1
     ) -> None:
+        """Save a snapshot of the image asynchronously so the caller can reuse its buffer."""
         if isinstance(image, torch.Tensor):
             # Convert tensor to numpy array to minimize main process time
             image = image.cpu().numpy()
+        if isinstance(image, (np.ndarray, PIL.Image.Image)):
+            image = image.copy()
         self.queue.put((image, fpath, compress_level))
 
     def wait_until_done(self) -> None:
