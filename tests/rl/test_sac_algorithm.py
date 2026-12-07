@@ -76,6 +76,8 @@ def _make_algorithm(
     policy_update_freq: int = 1,
     num_discrete_actions: int | None = None,
     with_images: bool = False,
+    num_critics: int = 2,
+    num_subsample_critics: int | None = None,
 ) -> tuple[SACAlgorithm, GaussianActorPolicy]:
     sac_cfg = _make_sac_config(
         state_dim=state_dim,
@@ -88,6 +90,8 @@ def _make_algorithm(
     algo_config = SACAlgorithmConfig.from_policy_config(sac_cfg)
     algo_config.utd_ratio = utd_ratio
     algo_config.policy_update_freq = policy_update_freq
+    algo_config.num_critics = num_critics
+    algo_config.num_subsample_critics = num_subsample_critics
     algorithm = SACAlgorithm(policy=policy, config=algo_config)
     algorithm.make_optimizers_and_scheduler()
     return algorithm, policy
@@ -315,6 +319,81 @@ def test_update_utd_ratio_3_critic_warmup_changes_weights():
             changed = True
             break
     assert changed, "Critic weights should have changed after UTD update"
+
+
+@pytest.mark.parametrize("num_subsample_critics", [None, 1, 2])
+def test_update_only_evaluates_sampled_target_critics(num_subsample_critics):
+    num_critics = 5
+    utd_ratio = 3
+    algorithm, _ = _make_algorithm(
+        num_critics=num_critics,
+        num_subsample_critics=num_subsample_critics,
+        utd_ratio=utd_ratio,
+    )
+    target_calls = []
+    handles = [
+        critic.register_forward_hook(
+            lambda _module, _args, _output, critic_idx=idx: target_calls.append(critic_idx)
+        )
+        for idx, critic in enumerate(algorithm.critic_target.critics)
+    ]
+    try:
+        stats = algorithm.update(_batch_iterator())
+    finally:
+        for handle in handles:
+            handle.remove()
+
+    selected_count = num_critics if num_subsample_critics is None else num_subsample_critics
+    assert len(target_calls) == utd_ratio * selected_count
+    for start in range(0, len(target_calls), selected_count):
+        assert len(set(target_calls[start : start + selected_count])) == selected_count
+    assert torch.isfinite(torch.tensor(stats.losses["loss_critic"]))
+    for critic in algorithm.critic_ensemble.critics:
+        assert all(parameter.grad is not None for parameter in critic.parameters())
+
+
+@pytest.mark.parametrize("with_images", [False, True])
+@pytest.mark.parametrize("head_stochastic_layer", [None, torch.nn.Dropout, torch.nn.RReLU])
+@pytest.mark.parametrize("use_torch_compile", [False, True])
+def test_subsampled_critic_loss_matches_full_ensemble_reference(
+    use_torch_compile, head_stochastic_layer, with_images
+):
+    algorithm, _ = _make_algorithm(num_critics=5, num_subsample_critics=2, with_images=with_images)
+    if head_stochastic_layer is not None:
+        for ensemble in (algorithm.critic_ensemble, algorithm.critic_target):
+            for critic in ensemble.critics:
+                critic.net = torch.nn.Sequential(critic.net, head_stochastic_layer())
+    if use_torch_compile:
+        algorithm.config.use_torch_compile = True
+        algorithm.critic_ensemble = torch.compile(algorithm.critic_ensemble, backend="eager")
+        algorithm.critic_target = torch.compile(algorithm.critic_target, backend="eager")
+    batch = _make_batch(with_images=with_images)
+    seed = 123
+
+    # Reference the original target calculation: evaluate every head, then select two.
+    torch.manual_seed(seed)
+    with torch.no_grad():
+        next_actions, next_log_probs, _ = algorithm.policy.actor(batch["next_state"])
+        all_targets = algorithm._critic_forward(batch["next_state"], next_actions, use_target=True)
+        indices = torch.randperm(algorithm.config.num_critics)[: algorithm.config.num_subsample_critics]
+        min_q = all_targets[indices].min(dim=0).values - algorithm.temperature * next_log_probs
+        target = batch["reward"] + (1 - batch["done"]) * algorithm.config.discount * min_q
+    predictions = algorithm._critic_forward(batch["state"], batch[ACTION])
+    expected_loss = ((predictions - target.unsqueeze(0)) ** 2).mean(dim=1).sum()
+    parameters = tuple(
+        parameter for parameter in algorithm.critic_ensemble.parameters() if parameter.requires_grad
+    )
+    expected_gradients = torch.autograd.grad(expected_loss, parameters)
+    expected_rng_state = torch.get_rng_state()
+
+    torch.manual_seed(seed)
+    actual_loss = algorithm._compute_loss_critic(batch)
+    actual_gradients = torch.autograd.grad(actual_loss, parameters)
+
+    assert torch.equal(torch.get_rng_state(), expected_rng_state)
+    torch.testing.assert_close(actual_loss, expected_loss)
+    for actual, expected in zip(actual_gradients, expected_gradients, strict=True):
+        torch.testing.assert_close(actual, expected)
 
 
 # ===========================================================================

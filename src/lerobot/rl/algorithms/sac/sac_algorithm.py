@@ -143,6 +143,7 @@ class SACAlgorithm(RLAlgorithm):
         actions: Tensor,
         use_target: bool = False,
         observation_features: Tensor | None = None,
+        num_subsample_critics: int | None = None,
     ) -> Tensor:
         """Forward pass through a critic network ensemble
 
@@ -150,13 +151,16 @@ class SACAlgorithm(RLAlgorithm):
             observations: Dictionary of observations
             actions: Action tensor
             use_target: If True, use target critics, otherwise use ensemble critics
+            num_subsample_critics: Optional number of randomly selected critic heads
 
         Returns:
-            Tensor of Q-values from all critics
+            Tensor of Q-values from the selected critics, or all critics when no subset is given
         """
 
         critics = self.critic_target if use_target else self.critic_ensemble
-        q_values = critics(observations, actions, observation_features)
+        q_values = critics(
+            observations, actions, observation_features, num_subsample_critics=num_subsample_critics
+        )
         return q_values
 
     def _discrete_critic_forward(
@@ -284,17 +288,23 @@ class SACAlgorithm(RLAlgorithm):
                 next_observations, next_observation_features
             )
 
+            # Keep the full ensemble for torch.compile: changing Python head indices would
+            # otherwise specialize and recompile the graph for each sampled subset.
+            num_subsample_critics = (
+                None if self.config.use_torch_compile else self.config.num_subsample_critics
+            )
+
             # 2- compute q targets
             q_targets = self._critic_forward(
                 observations=next_observations,
                 actions=next_action_preds,
                 use_target=True,
                 observation_features=next_observation_features,
+                num_subsample_critics=num_subsample_critics,
             )
 
-            # subsample critics to prevent overfitting if use high UTD (update to date)
-            # TODO: Get indices before forward pass to avoid unnecessary computation
-            if self.config.num_subsample_critics is not None:
+            # Compiled ensembles still subsample their outputs to keep a stable graph.
+            if self.config.num_subsample_critics is not None and self.config.use_torch_compile:
                 indices = torch.randperm(self.config.num_critics)
                 indices = indices[: self.config.num_subsample_critics]
                 q_targets = q_targets[indices]
@@ -653,6 +663,7 @@ class CriticEnsemble(nn.Module):
         observations: dict[str, torch.Tensor],
         actions: torch.Tensor,
         observation_features: torch.Tensor | None = None,
+        num_subsample_critics: int | None = None,
     ) -> torch.Tensor:
         device = get_device_from_parameters(self)
         # Move each tensor in observations to device
@@ -662,11 +673,39 @@ class CriticEnsemble(nn.Module):
 
         inputs = torch.cat([obs_enc, actions], dim=-1)
 
-        # Loop through critics and collect outputs
+        critics = self.critics
+        sample_after_forward = False
+        if num_subsample_critics is not None:
+            # The image encoder uses dropout, so sample only after encoding. Only skip
+            # heads built from known deterministic modules; stochastic/custom heads must
+            # all run before sampling to preserve their RNG use and other side effects.
+            deterministic_modules = (
+                CriticHead,
+                MLP,
+                nn.Sequential,
+                nn.Linear,
+                nn.LayerNorm,
+                nn.SiLU,
+                nn.ReLU,
+                nn.GELU,
+                nn.Tanh,
+                nn.Sigmoid,
+            )
+            sample_after_forward = not all(
+                type(layer) in deterministic_modules for critic in self.critics for layer in critic.modules()
+            )
+            if not sample_after_forward:
+                indices = torch.randperm(len(self.critics))[:num_subsample_critics].tolist()
+                critics = [self.critics[idx] for idx in indices]
+
+        # Loop through the requested critics and collect outputs.
         q_values = []
-        for critic in self.critics:
+        for critic in critics:
             q_values.append(critic(inputs))
 
         # Stack outputs to match expected shape [num_critics, batch_size]
         q_values = torch.stack([q.squeeze(-1) for q in q_values], dim=0)
+        if sample_after_forward:
+            indices = torch.randperm(len(self.critics))[:num_subsample_critics]
+            q_values = q_values[indices]
         return q_values
