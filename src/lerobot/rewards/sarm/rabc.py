@@ -138,16 +138,14 @@ class RABCWeights(SampleWeighter):
                 self.progress_lookup[global_idx] = float(progress)
             self.episode_lookup[global_idx] = episode_idx
 
-        # Build episode boundaries for delta computation, in one pass over the rows sorted by episode.
-        order = np.argsort(episode_indices, kind="stable")
-        scored_episodes, first_rows = np.unique(episode_indices[order], return_index=True)
-        sorted_indices = global_indices[order]
-        starts = np.minimum.reduceat(sorted_indices, first_rows)
-        ends = np.maximum.reduceat(sorted_indices, first_rows) + 1
-        self.episode_boundaries: dict[int, dict[str, int]] = {
-            int(episode_idx): {"start": int(start), "end": int(end)}
-            for episode_idx, start, end in zip(scored_episodes, starts, ends, strict=True)
-        }
+        # Sparse scores need not include the last frame of an episode.
+        self.episode_boundaries: dict[int, dict[str, int]] = {}
+        for episode_idx in np.unique(episode_indices):
+            episode = dataset.meta.episodes[int(episode_idx)]
+            self.episode_boundaries[int(episode_idx)] = {
+                "start": int(episode["dataset_from_index"]),
+                "end": int(episode["dataset_to_index"]),
+            }
 
         # Frames of unscored episodes get `fallback_weight`, for example after appending episodes
         # without scoring them and merging their score.

@@ -288,6 +288,8 @@ sample_weighting:
 
 The equivalent CLI flags are `--sample_weighting.type=rabc`, `--sample_weighting.score_name=robometer-4b`, and `--sample_weighting.signal_name=robometer.progress`. RA-BC requires `greater_is_better=True`. Train with the same dataset root containing the scores; see the [SARM RA-BC example](./sarm#step-5b-train-policy-with-ra-bc) for a full training command.
 
+RA-BC compares progress at the current frame with progress one action chunk ahead, clamping only at the dataset episode's final frame. If either score is missing or NaN, it uses `fallback_weight` before normalizing the batch weights. Sparse scores do not shorten the episode: the last scored frame is only a terminal reference when it is also the episode's final frame.
+
 ### Convert Old RA-BC Progress Files
 
 `lerobot-score` replaces the `python -m lerobot.rewards.<model>.compute_rabc_weights` scripts, which wrote one progress file at the dataset root, such as `sarm_progress.parquet`, and are now removed. To keep using such a file without scoring the dataset again, save it as named scores:
