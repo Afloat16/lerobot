@@ -456,7 +456,7 @@ class VQBeTHead(nn.Module):
         # loss
         self._focal_loss_fn = FocalLoss(gamma=2.0)
 
-    def discretize(self, n_vqvae_training_steps, actions):
+    def discretize(self, n_vqvae_training_steps: int, actions: Tensor) -> tuple[Tensor, int, int, float]:
         # Resize the action sequence data to fit the action chunk size using a sliding window approach.
         actions = torch.cat(
             [
@@ -473,9 +473,8 @@ class VQBeTHead(nn.Module):
         )
         n_different_combinations = len(torch.unique(metric[2], dim=0))
         recon_l1_error = metric[0].detach().cpu().item()
-        self.vqvae_model.optimized_steps += 1
         # if we updated RVQ more than `n_vqvae_training_steps` steps, we freeze the RVQ part.
-        if self.vqvae_model.optimized_steps >= n_vqvae_training_steps:
+        if self.training and self.vqvae_model._advance_discretization() >= n_vqvae_training_steps:
             self.vqvae_model.discretized.fill_(True)
             self.vqvae_model.vq_layer.freeze_codebook.fill_(True)
             print("Finished discretizing action data!")
@@ -783,6 +782,7 @@ class VqVae(nn.Module):
         # 'discretized' indicates whether the Residual VQ part is trained or not. (After finishing the training, we set discretized=True)
         self.register_buffer("discretized", torch.tensor(False))
         self.optimized_steps = 0
+        self.register_buffer("_optimized_steps", torch.tensor(0, dtype=torch.long))
         # we use the fixed number of layers for Residual VQ across all environments.
         self.vqvae_num_layers = 2
 
@@ -811,6 +811,22 @@ class VqVae(nn.Module):
                 action_feature.shape[0] * self.config.action_chunk_size,
             ],
         )
+
+    def _advance_discretization(self) -> int:
+        self.optimized_steps += 1
+        self._optimized_steps.fill_(self.optimized_steps)
+        return self.optimized_steps
+
+    def _load_from_state_dict(
+        self, state_dict: dict[str, Tensor], prefix: str, *args: Any, **kwargs: Any
+    ) -> None:
+        key = prefix + "_optimized_steps"
+        if key not in state_dict:
+            # Legacy checkpoints have no counter; preserve the current value when loading partial shards.
+            state_dict[key] = self._optimized_steps.clone()
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
+        # Only checkpoint loading reads the device scalar; training uses the Python counter.
+        self.optimized_steps = int(self._optimized_steps.item())
 
     def get_embeddings_from_code(self, encoding_indices):
         # This function gets code indices as inputs, and outputs embedding vectors corresponding to the code indices.
