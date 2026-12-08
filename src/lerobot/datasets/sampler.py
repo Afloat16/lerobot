@@ -22,12 +22,16 @@ import torch
 
 logger = logging.getLogger(__name__)
 
+_INDEX_BLOCK_SIZE = 1024
+
 
 class EpisodeAwareSampler:
     """Sampler over episode frames that stores only per-episode boundaries.
 
     Logical positions map to frame indices on the fly (O(num_episodes) construction memory)
     instead of materializing a Python list of every frame index.
+    Iteration resolves these positions in bounded blocks, keeping the temporary index mapping
+    independent of the total frame count. Shuffling still stores one seeded epoch permutation.
 
     Each epoch is shuffled with a `torch.randperm` seeded from `(seed, epoch)`, so the data order
     is a pure function of `(seed, epoch)`: it reproduces on every rank without synchronizing the
@@ -147,13 +151,26 @@ class EpisodeAwareSampler:
         return self._iter_epoch(epoch, start)
 
     def _iter_epoch(self, epoch: int, start: int) -> Iterator[int]:
-        if self.shuffle:
-            order = torch.randperm(self._num_frames, generator=self._epoch_generator(epoch))
-            for k in range(start, self._num_frames):
-                yield self._frame_index(int(order[k]))
-        else:
-            for k in range(start, self._num_frames):
-                yield self._frame_index(k)
+        order = (
+            torch.randperm(self._num_frames, generator=self._epoch_generator(epoch)).numpy()
+            if self.shuffle
+            else None
+        )
+        offsets = self._starts - np.concatenate((np.zeros(1, dtype=np.int64), self._cum_lengths[:-1]))
+        for block_start in range(start, self._num_frames, _INDEX_BLOCK_SIZE):
+            block_end = min(block_start + _INDEX_BLOCK_SIZE, self._num_frames)
+            positions = (
+                np.arange(block_start, block_end, dtype=np.int64)
+                if order is None
+                else order[block_start:block_end]
+            )
+            episodes = np.searchsorted(self._cum_lengths, positions, side="right")
+            indices = (positions + offsets[episodes]).tolist()
+            if self._absolute_to_relative is None:
+                yield from indices
+            else:
+                for index in indices:
+                    yield self._absolute_to_relative[index]
 
     def __len__(self) -> int:
         return self._num_frames
