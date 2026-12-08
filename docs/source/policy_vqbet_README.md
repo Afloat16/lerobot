@@ -2,6 +2,15 @@
 
 https://sjlee.cc/vq-bet/
 
+## Codebook distances
+
+The quantizer computes Euclidean distances from coordinate differences, including
+when an input exactly matches a codebook entry. This avoids cancellation in the
+squared-norm expansion, which can otherwise produce NaNs or choose a nearby code
+instead of the exact match. Zero-distance gradients are finite when training with
+cross-entropy commitment loss. The direct distance kernel can have a different
+runtime cost from matrix multiplication, particularly for larger codebooks.
+
 ## Citation
 
 ```bibtex

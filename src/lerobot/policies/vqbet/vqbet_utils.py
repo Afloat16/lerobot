@@ -928,11 +928,13 @@ def identity(t):
     return t
 
 
-def cdist(x, y):
-    x2 = reduce(x**2, "b n d -> b n", "sum")
-    y2 = reduce(y**2, "b n d -> b n", "sum")
-    xy = einsum("b i d, b j d -> b i j", x, y) * -2
-    return (rearrange(x2, "b i -> b i 1") + rearrange(y2, "b j -> b 1 j") + xy).sqrt()
+def cdist(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    # Squared-norm expansion can cancel for nearby codes, including an exact match.
+    # The direct kernel also supplies finite gradients at zero distance.
+    dtype = x.dtype
+    if dtype == y.dtype and dtype in (torch.float16, torch.bfloat16):
+        x, y = x.float(), y.float()
+    return torch.cdist(x, y, p=2, compute_mode="donot_use_mm_for_euclid_dist").to(dtype)
 
 
 def log(t, eps=1e-20):
